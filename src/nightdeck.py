@@ -14,8 +14,10 @@ import os
 import queue
 import re
 import secrets
+import select
 import shutil
 import signal
+import socket
 import stat
 import subprocess
 import sys
@@ -29,7 +31,7 @@ from gi.repository import Gio, GLib
 
 HERE = os.path.dirname(os.path.realpath(__file__))
 
-VERSION = "1.8.0-test27"
+VERSION = "1.8.0-test29"
 NAME = "nightdeck-one-window"  # its own folders, so the installed Nightdeck and its sign-ins are left alone
 DATA = os.path.join(os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share"), NAME)
 RUNTIME = os.path.join(os.environ.get("XDG_RUNTIME_DIR") or DATA, NAME)
@@ -768,6 +770,14 @@ class WebPlayers:
                 except RuntimeError:
                     pass
 
+    def hush(self):
+        """Pause every service, whatever it was last seen doing: a song may be about to start."""
+        for service in list(self.windows):
+            try:
+                self.command(service, "pause")
+            except (RuntimeError, KeyError):
+                pass
+
     def art(self, service):
         """The cover Chrome saved for its media controls. Anything but a small picture in /tmp is refused."""
         url = (self.states.get(service) or {}).get("art", "")
@@ -1298,6 +1308,7 @@ class Deck:
         except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
             log("the last queue could not be read:", error)
         self.lock, self.wake, self.last, self.since = threading.RLock(), threading.Event(), None, 0
+        self.held = False  # the window is gone: nothing new is started
         self.lined, self.gap = None, 0  # the song waiting in Apple's player, to follow by itself; when the last one ended
         threading.Thread(target=self.run, daemon=True).start()
 
@@ -1379,6 +1390,8 @@ class Deck:
         while True:
             self.wake.wait(0.7 if self.state in ("loading", "on") else None)
             self.wake.clear()
+            if self.held:
+                continue
             with self.lock:
                 begin, self.begin = self.begin, False
                 one = self.items[self.at] if 0 <= self.at < len(self.items) else None
@@ -1752,10 +1765,18 @@ class Handler(http.server.BaseHTTPRequestHandler):
             first = {"web": WEBPLAYERS.all(), "version": VERSION, "queue": DECK.public(), "saved_queues": SAVED.public(), **WEBPLAYERS.accounts()}
             self.wfile.write(f"event: hello\ndata: {json.dumps(first)}\n\n".encode())
             self.wfile.flush()
+            quiet = 0
             while True:
                 try:
-                    self.wfile.write(q.get(timeout=2))
+                    self.wfile.write(q.get(timeout=0.2))
+                    quiet = 0
                 except queue.Empty:
+                    # a closed window is noticed at once, not at the next message
+                    if select.select([self.connection], [], [], 0)[0] and not self.connection.recv(1, socket.MSG_PEEK):
+                        break
+                    quiet += 1
+                    if quiet % 10:
+                        continue
                     self.wfile.write(b": still here\n\n")
                 self.wfile.flush()
         except OSError:
@@ -1893,12 +1914,26 @@ class App:
     def run(self):
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
         self.show()
-        began = time.monotonic()
+        began, was_on = time.monotonic(), []
         while True:
-            time.sleep(1)
+            time.sleep(0.1)
             gone = HUB.last_gone
             closed = self.ui.poll() is not None
-            if closed and not HUB.subs and time.monotonic() - (gone or began) > (3 if gone else 20):
+            away = time.monotonic() - (gone or began)
+            if HUB.subs:
+                if DECK.held:  # it was only a reload, so the music goes on; a new window waits for the user
+                    DECK.held = False
+                    for service in [] if closed else was_on:
+                        try:
+                            WEBPLAYERS.command(service, "play")
+                        except (RuntimeError, KeyError):
+                            pass
+            elif gone and away > 0.3:
+                if not DECK.held:
+                    was_on = [service for service, state in list(WEBPLAYERS.states.items()) if state.get("status") == "Playing"]
+                    DECK.held = True
+                WEBPLAYERS.hush()  # again and again, for a song that was still loading
+            if closed and not HUB.subs and away > (3 if gone else 20):
                 return
 
 
