@@ -17,7 +17,7 @@ const SERVICES=[{id:'applemusic',name:'Apple Music',c:'#ff5d73',about:'Sign in o
 const ALL='#ff5d73';
 const BY=Object.fromEntries(SERVICES.map(s=>[s.id,s]));
 BY.all={id:'all',name:'All',c:'#c38bff'};  // one search in several services
-const SEEK=['applemusic','spotify','ytmusic','soundcloud'];  // those services; the first that has a song plays it
+const SEEK=['applemusic','spotify','ytmusic','soundcloud','amazon'];  // those services; the first that has a song plays it
 const store={get(k,d){try{return localStorage.getItem(k)??d}catch{return d}},set(k,v){try{localStorage.setItem(k,v)}catch{}}};
 const S={disk:[],in:[],svc:'applemusic',query:'',web:{},active:'',home:false,all:true,tab:'discover',open:[],past:[],lib:{},covers:{},found:null,busy:false,you:null,q:{items:[],at:-1,state:'idle'}};
 
@@ -257,7 +257,7 @@ function queuePage(){const mixed=new Set(S.q.items.map(v=>v.service)).size>1,typ
   if(typing!=null||fresh){const q=$('#qname');if(q){q.focus();if(typing!=null)q.setSelectionRange(typing,typing)}}}
 
 /* ---------- all: one search in every service that is set up, with copies of a song in one row ---------- */
-const A={text:'',rows:[],found:{},busy:new Set(),failed:[],fixed:false,at:0,shown:50,sort:''};
+const A={text:'',rows:[],found:{},busy:new Set(),failed:[],fixed:false,at:0,shown:50,sort:'',radio:null};
 const plain=t=>t.toLowerCase().normalize('NFKD').replace(/[^\p{L}\p{N}_]+/gu,'');
 const same=v=>plain(v.title.replace(/\s*[(\[](feat|ft|with)\b[^)\]]*[)\]]/gi,''))+'|'+plain(v.artist.split(/,|&| feat\.? | x /i)[0]);
 // A turn from each service at a time. Rows that are already there stay where they are.
@@ -265,7 +265,7 @@ function merge(rows,lists){const seen=new Map(rows.map(r=>[same(r.versions[0]),r
   for(let i=0;lists.some(l=>i<l.length);i++)for(const v of lists.map(l=>l[i]).filter(Boolean)){let r=seen.get(same(v));if(!r){seen.set(same(v),r={versions:[]});rows.push(r)}
     if(!r.versions.some(x=>x.service===v.service)){r.versions.push(v);r.versions.sort((a,b)=>SEEK.indexOf(a.service)-SEEK.indexOf(b.service))}}
   return rows}
-function searchAll(text){const ask=SEEK.filter(ready),mine=A.found={};Object.assign(A,{text,rows:[],busy:new Set(ask),failed:[],fixed:false,at:0,shown:50,sort:''});
+function searchAll(text){const ask=SEEK.filter(ready),mine=A.found={};Object.assign(A,{text,rows:[],busy:new Set(ask),failed:[],fixed:false,at:0,shown:50,sort:'',radio:null});channels(text);
   // the quick ones are mixed; after that nothing moves under the pointer, and later finds go below or join their row
   setTimeout(()=>{if(A.found===mine)A.fixed=A.rows.length>0},2000);
   const take=(service,songs)=>{mine[service]=songs;A.rows=merge(A.fixed?A.rows.slice(0,A.shown):[],SEEK.map(x=>mine[x]||[]))},draw=()=>{if(S.svc==='all'&&!S.home)show()};
@@ -280,10 +280,18 @@ function further(){const v=$('#view'),near=v.scrollHeight-v.scrollTop-v.clientHe
   if(!S.all||S.tab==='you'||S.tab==='queue')return;
   const open=S.open.at(-1),what=open?open.what:S.tab==='found'?'search':S.tab,id=open?open.id:what==='search'?S.query:'',d=S.lib[what+id];
   if(d&&(near||d.sort)&&!d.busy&&!d.error&&d.next!=null){lib(what,id,true);show()}}
+// SiriusXM has channels instead of songs. They get a tab of their own; the search goes through its guide on this computer.
+async function channels(text){if(!ready('siriusxm')){A.radio=null;return}const mine=A.radio={rows:[],busy:true};
+  try{mine.rows=(await post('/channels',{text})).channels}catch(e){mine.error=e.message}mine.busy=false;if(A.radio===mine&&S.svc==='all'&&!S.home)show()}
+const tune=c=>tryIt(async()=>{pick('siriusxm');toast(`Opening ${c.name} in SiriusXM…`);await post('/channel',{id:c.id})});
+function radioPage(){const d=A.radio;put(d.rows.length?h('ul',{class:'hits'},...d.rows.map(c=>h('li',{class:'hit radio'},h('button',{type:'button',class:'song',onclick:()=>tune(c)},cover(c.art,c.name),h('span',{class:'n'},h('b',{},c.name),h('span',{},c.about)),h('span',{class:'al'},c.plays&&`Plays ${c.plays}`),h('time',{},`Ch ${c.number}`)))))
+  :h('p',{class:'note',role:d.error?'alert':'status'},d.busy?'Looking through SiriusXM’s channels…':d.error||`No SiriusXM channel goes with “${A.text}”. Try an artist or a kind of music.`),
+  d.rows.length&&h('p',{class:'fine'},'A channel opens in SiriusXM, here in Nightdeck.'))}
 function everywhere(){const v=$('#view'),names=l=>l.map(x=>BY[x].name).join(', '),not=SEEK.filter(x=>!ready(x)),at=v.scrollTop;
-  $('#where').textContent=A.text&&A.at===0?`“${A.text}”`:'All';
-  $('#tabs').replaceChildren(...[['Search results',0],[`Queue${S.q.items.length?` (${S.q.items.length})`:''}`,1]].map(([n,i])=>h('button',{type:'button',role:'tab','aria-selected':String(A.at===i),onclick:()=>{A.at=i;show();v.scrollTop=0}},n)));
+  $('#where').textContent=A.text&&A.at!==1?`“${A.text}”`:'All';
+  $('#tabs').replaceChildren(...[['Search results',0],[`Queue${S.q.items.length?` (${S.q.items.length})`:''}`,1],...(A.radio?[[`SiriusXM channels${A.radio.rows.length?` (${A.radio.rows.length})`:''}`,2]]:[])].map(([n,i])=>h('button',{type:'button',role:'tab','aria-selected':String(A.at===i),onclick:()=>{A.at=i;show();v.scrollTop=0}},n)));
   if(A.at===1){queuePage();v.scrollTop=at;return}
+  if(A.at===2&&A.radio){radioPage();v.scrollTop=at;return}
   put(...[A.text?(A.rows.length?[sortBar(A.sort,`${A.rows.length} songs${A.busy.size?` so far. Still asking ${names([...A.busy])}…`:''}`,k=>{A.sort=k;A.shown=50}),songs(sorted(A.rows,A.sort),A.shown,true)]:!A.busy.size&&h('p',{class:'note'},SEEK.some(ready)?`Nothing found for “${A.text}”.`:'Set up a service first.')):h('p',{class:'note'},`Type a song or artist at the top. It searches ${names(SEEK.filter(ready))||'the services you set up'} at once.`)].flat(),
     A.busy.size&&!A.rows.length&&h('p',{class:'note',role:'status'},`Asking ${names([...A.busy])}…`),...A.failed.map(t=>h('p',{class:'fine',role:'alert'},t)),
     not.length&&h('p',{class:'fine'},'Not searched until set up: ',...not.flatMap((x,i)=>[i?', ':'',link(BY[x].name,()=>pick(x))])));

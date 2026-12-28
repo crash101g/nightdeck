@@ -98,8 +98,8 @@ footer{padding:36px max(5vw,18px) 48px;background:#000;color:var(--dim);font-siz
 <main>
 <section class="band plum" id="features"><div class="in pair">
   <div><h2>One search that digs deep</h2>
-    <p>Type an artist once. Apple Music, Spotify, YouTube Music and SoundCloud all answer, with up to 100 songs each and as many as 200 from Apple Music.</p>
-    <p>The same song becomes one row, so you see at a glance who has it. Sort by newest, title, artist, album or length, and keep scrolling.</p>
+    <p>Type an artist once. Apple Music, Spotify, YouTube Music, SoundCloud and Amazon Music all answer, with up to 100 songs each and as many as 200 from Apple Music.</p>
+    <p>The same song becomes one row, so you see at a glance who has it. Sort by newest, title, artist, album or length, and keep scrolling. In the mood for radio? Matching SiriusXM channels wait in the next tab.</p>
     <p>Press Add for the first service that has it, starting with Apple Music, or open the menu and choose another.</p></div>
   <img class="shot" src="menu.webp" width="1440" height="960" loading="lazy" alt="A menu next to a song that says: Add Paper Lanterns from Apple Music, Spotify or YouTube Music.">
 </div></section>
@@ -125,7 +125,8 @@ footer{padding:36px max(5vw,18px) 48px;background:#000;color:var(--dim);font-siz
   <h2>All this is in it today</h2>
   <ul class="all">
     <li><b>Six services, one window</b>Apple Music, Spotify, YouTube Music, SoundCloud, Amazon Music and SiriusXM.</li>
-    <li><b>Search four at once</b>Copies of a song are joined into one row.</li>
+    <li><b>Search five at once</b>Copies of a song are joined into one row.</li>
+    <li><b>Find radio channels</b>Search an artist or a kind of music, and see which SiriusXM channels go with it.</li>
     <li><b>Sort any result list</b>Best match, newest, title, artist, album or longest, in the shared search and in Apple Music.</li>
     <li><b>Choose the source</b>Add or play a song from the service you prefer.</li>
     <li><b>Drag and drop queue</b>Works with the arrow keys too, and has Undo.</li>
@@ -147,8 +148,8 @@ footer{padding:36px max(5vw,18px) 48px;background:#000;color:var(--dim);font-siz
     <tr style="--c:#3ddc74"><th scope="row"><i></i>Spotify</th><td data-l="Shared search"><b>Yes</b></td><td data-l="Playing"><b>Works</b>, also from the shared search</td></tr>
     <tr style="--c:#ff4b4b"><th scope="row"><i></i>YouTube Music</th><td data-l="Shared search"><b>Yes</b></td><td data-l="Playing"><b>Works</b>, even without an account</td></tr>
     <tr style="--c:#ff8a3c"><th scope="row"><i></i>SoundCloud</th><td data-l="Shared search"><b>Yes</b></td><td data-l="Playing"><b>Works</b>, tested with an account</td></tr>
-    <tr style="--c:#35d0e6"><th scope="row"><i></i>Amazon Music</th><td data-l="Shared search">Planned</td><td data-l="Playing"><b>Works</b>. Some plans shuffle instead of playing the song you pick</td></tr>
-    <tr style="--c:#5b8cff"><th scope="row"><i></i>SiriusXM</th><td data-l="Shared search">Planned</td><td data-l="Playing"><b>Works</b>, with live channels</td></tr>
+    <tr style="--c:#35d0e6"><th scope="row"><i></i>Amazon Music</th><td data-l="Shared search"><b>Yes</b></td><td data-l="Playing"><b>Works</b>. Some plans shuffle instead of playing the song you pick</td></tr>
+    <tr style="--c:#5b8cff"><th scope="row"><i></i>SiriusXM</th><td data-l="Shared search"><b>Yes</b>, its channels</td><td data-l="Playing"><b>Works</b>, with live channels</td></tr>
   </tbody></table>
 </div></section>
 
@@ -158,7 +159,6 @@ footer{padding:36px max(5vw,18px) 48px;background:#000;color:var(--dim);font-siz
   <ol>
     <li><div><h3>All you’ll need is a web browser</h3><p>The plan is to turn Nightdeck into a web service that runs on your own computer at home. Open it on a laptop, a tablet or a phone, and your services, searches and queues are there. Nothing to install on any of them.</p></div>
       <svg viewBox="0 0 210 130" aria-hidden="true"><rect x="6" y="14" width="136" height="86" rx="8" fill="#1d1003"/><rect x="14" y="22" width="120" height="70" rx="3" fill="#25103a"/><circle cx="42" cy="50" r="13" fill="#ff6ac1"/><circle cx="104" cy="70" r="9" fill="#ffc76b"/><path d="M64 44v26l22-13z" fill="#fff"/><path d="M50 116h48l-6-16H56z" fill="#1d1003"/><rect x="152" y="36" width="50" height="88" rx="9" fill="#1d1003"/><rect x="157" y="44" width="40" height="70" rx="3" fill="#3a1a12"/><circle cx="177" cy="66" r="11" fill="#ff8f5a"/><path d="M164 88h26M164 98h16" stroke="#fff" stroke-width="4" stroke-linecap="round"/></svg></li>
-    <li><h3>Amazon Music and SiriusXM in the search</h3><p>Songs from Amazon in the same list, and matching radio channels beside them.</p></li>
     <li><h3>Back to your last search</h3><p>Every service has Back and Home buttons. The shared search should get a Back button too.</p></li>
     <li><h3>Encrypted sign-ins</h3><p>A locked folder for saved sign-ins, for when a laptop goes missing.</p></li>
     <li><h3>A window of its own</h3><p>A lighter app window that doesn’t need a browser just to show the controls.</p></li>
@@ -177,7 +177,7 @@ git clone https://github.com/crash101g/nightdeck.git
   <div class="facts">
     <div><h3>Bring your own accounts</h3><p>Nightdeck plays what you already have access to. It doesn’t remove ads or get around a plan’s limits.</p></div>
     <div><h3>Free and open</h3><p>The code is open source under the GPL, so you can read exactly what it does.</p></div>
-    <div><h3>Your search, your services</h3><p>A shared search goes to every service you set up. To search just one, open that one first.</p></div>
+    <div><h3>Your search, your services</h3><p>A shared search goes to every service you set up, except SiriusXM: its channel guide is searched on your computer. To search just one, open that one first.</p></div>
   </div>
 </div></section>
 </main>

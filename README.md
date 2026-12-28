@@ -2,9 +2,9 @@
 
 # Nightdeck
 
-**Every music service you pay for, in one window.** Stop hopping between apps. Search Apple Music, Spotify, YouTube Music and
-SoundCloud at once, drag songs from any of them into one queue, and press play. Amazon Music and SiriusXM live in the same
-window too. Free and open source, for Linux.
+**Every music service you pay for, in one window.** Stop hopping between apps. Search Apple Music, Spotify, YouTube Music,
+SoundCloud and Amazon Music at once, drag songs from any of them into one queue, and press play. The same search finds
+SiriusXM channels too. Free and open source, for Linux.
 
 **[See the project page](https://crash101g.github.io/nightdeck/)** · [Roadmap](ROADMAP.md)
 
@@ -14,8 +14,9 @@ window too. Free and open source, for Linux.
 ## What it does
 
 **Find it**
-- **One search that digs deep.** Type once and four services answer, with up to 100 songs each and as many as 200 from Apple
+- **One search that digs deep.** Type once and five services answer, with up to 100 songs each and as many as 200 from Apple
   Music. The same song becomes one row, with a button for each service that has it.
+- **Radio, too.** Search an artist or a kind of music, and matching SiriusXM channels wait in a tab of their own.
 - **Sort the results** by best match, newest, title, artist, album or length. Long lists load as you scroll.
 - **Your Apple Music.** Playlists, albums, songs, picks for you, charts and full artist pages.
 
@@ -46,8 +47,8 @@ window too. Free and open source, for Linux.
 | Spotify | Yes | Yes | Works |
 | YouTube Music | Yes | Yes | Works, also without an account |
 | SoundCloud | Yes | Yes | Works, tested with an account |
-| Amazon Music | Yes | Not yet | Works; some plans shuffle instead of playing the song you pick |
-| SiriusXM | Yes | Not yet | Works |
+| Amazon Music | Yes | Yes | Works; some plans shuffle instead of playing the song you pick |
+| SiriusXM | Yes | Yes, its channels | Works, tested with an account |
 
 **What it can't do**
 - It doesn't give you music you don't already have access to. You need your own account or subscription for each service.
@@ -86,7 +87,8 @@ may show the browser's icon instead.
   not in an encrypted folder yet; that is on the [roadmap](ROADMAP.md). **Sign out** deletes them.
 - Nightdeck answers only on this computer (127.0.0.1), on a random port, and only to a page opened with a one-time link.
 - There is no Nightdeck account, no analytics and no server of ours.
-- What does go out: a search in **All** is sent to every service you set up. For songs without a large cover, the title and
+- What does go out: a search in **All** is sent to every service you set up, except SiriusXM: its public channel guide is
+  downloaded and searched on your computer. For songs without a large cover, the title and
   artist are looked up in Apple's public search.
 - Your queue, saved queues and list of played songs are plain files on this computer.
 

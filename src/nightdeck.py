@@ -32,7 +32,7 @@ from gi.repository import Gio, GLib
 HERE = os.path.dirname(os.path.realpath(__file__))
 MARK = str(os.stat(__file__).st_mtime_ns)  # tells an updated Nightdeck from the one that is still running
 
-VERSION = "1.8.0-test36"
+VERSION = "1.8.0-test37"
 NAME = "nightdeck-one-window"  # its own folders, so the installed Nightdeck and its sign-ins are left alone
 DATA = os.path.join(os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share"), NAME)
 RUNTIME = os.path.join(os.environ.get("XDG_RUNTIME_DIR") or DATA, NAME)
@@ -422,7 +422,8 @@ class Control:
 
 
     def run_aside(self, home, script, *values, wait=30):
-        """Run a script in a second page, so that the one that plays is left alone. It closes a minute after its last use."""
+        """Run a script in a second page, so that the one that plays is left alone. It closes a minute after its last use.
+        If it was opened for another address, it goes to this one first."""
         with self.aside_lock:
             if self.aside_end:
                 self.aside_end.cancel()
@@ -435,7 +436,10 @@ class Control:
                         page = self.call("Target.attachToTarget", {"targetId": target, "flatten": True})["sessionId"]
                         self.aside = (target, page)
                         self.call("Emulation.setDeviceMetricsOverride", {"width": 1280, "height": 2000, "deviceScaleFactor": 1, "mobile": False}, page)
-                        self.call("Page.navigate", {"url": home}, page)
+                        self.aside_at = None
+                    if self.aside_at != home:
+                        self.call("Page.navigate", {"url": home}, self.aside[1])
+                        self.aside_at = home
                     try:
                         return patiently(self, script, *values, wait=wait, page=self.aside[1])
                     except RuntimeError as error:
@@ -981,9 +985,29 @@ def search_spotify(text, deep=False):
             for r in WEBPLAYERS.viewed("spotify").run_aside(WEB["spotify"][1], SPOTIFY_SEARCH, text, deep) or []]
 
 
+# Amazon has two versions of its site and picks one: the older keeps a song's details in
+# elements of its own, the newer in links. Neither tells how long a song is.
+AMAZON_SEARCH = """async(q,deep)=>{const nap=t=>new Promise(r=>setTimeout(r,t)),all=new Map(),rows=()=>[...document.querySelectorAll('music-horizontal-item,a[data-testid="TrackItem_Title"]')];
+  const one=e=>{const its=k=>e.getAttribute(k)||'';if(e.tagName!=='A')return{id:/[?&]trackAsin=(\\w+)/.exec(its('primary-href'))?.[1],title:its('primary-text'),artist:its('secondary-text'),art:its('image-src')};
+    const box=e.closest('[data-testid^="HorizontalItem"]');return{id:/\\/tracks\\/(\\w+)/.exec(e.getAttribute('href'))?.[1],title:e.textContent,artist:box?.querySelector('a[href^="/artists/"]')?.textContent,album:box?.querySelector('a[href^="/albums/"]')?.textContent,art:box?.querySelector('img')?.src}};
+  const read=()=>{for(const x of rows().map(one))if(x.id&&x.title&&!all.get(x.id)?.art)all.set(x.id,Object.fromEntries(Object.entries(x).map(([k,v])=>[k,typeof v==='string'?v.trim():''])))};
+  for(let i=0;i<60&&!all.size;i++){await nap(200);read()}
+  if(all.size){await nap(800);read()}  // the covers come a little later
+  if(deep)for(let end=Date.now()+12000,still=0;all.size&&all.size<100&&still<5&&Date.now()<end;){const n=all.size;rows().at(-1)?.scrollIntoView({block:still%2?'start':'end'});await nap(450);read();still=all.size>n?0:still+1}
+  return[...all.values()].slice(0,100)}"""
+EXPLICIT = re.compile(r"\s*\[Explicit\]", re.I)
+
+
+def search_amazon(text, deep=False):
+    page = WEB["amazon"][1] + "search/" + urllib.parse.quote(text, safe="") + "/songs"
+    return [song("amazon", r["id"], EXPLICIT.sub("", r["title"]), re.sub(r"\s*\[feat\.? ([^\]]*)\]", r" feat. \1", r["artist"]), EXPLICIT.sub("", r.get("album", "")), 0,
+                 re.sub(r"\._[^/]*_(\.\w+)$", r"._UX200_\1", r["art"]))
+            for r in WEBPLAYERS.viewed("amazon").run_aside(page, AMAZON_SEARCH, text, deep) or [] if re.fullmatch(PLAY["amazon"][0], r["id"])]
+
+
 SEARCHES = {"applemusic": lambda text, deep: search_apple(text, 200), "spotify": search_spotify, "ytmusic": search_youtube,
-            "soundcloud": lambda text, deep: search_soundcloud(text)}
-SLOWER = ("spotify", "ytmusic")  # these give a first page at once, and the rest when asked again with deep
+            "soundcloud": lambda text, deep: search_soundcloud(text), "amazon": search_amazon}
+SLOWER = ("spotify", "ytmusic", "amazon")  # these give a first page at once, and the rest when asked again with deep
 
 
 def search_one(service, text, deep=False):
@@ -997,6 +1021,63 @@ def search_one(service, text, deep=False):
     except (RuntimeError, OSError, ValueError, KeyError, TypeError, AttributeError) as error:
         log(f"{service} search:", error)
         raise RuntimeError(f"{WEB[service][0]} did not answer.") from None
+
+
+class Channels:
+    """SiriusXM's public channel guide. It is fetched as a whole and searched here, so what is typed isn't sent to them."""
+    GUIDE = "https://www.siriusxm.com/channels"
+
+    def __init__(self):
+        self.known, self.when, self.lock = [], 0, threading.Lock()
+
+    def guide(self):
+        with self.lock:
+            if not self.known or time.monotonic() - self.when > 12 * 3600:
+                with urllib.request.urlopen(urllib.request.Request(self.GUIDE, headers=AGENT), timeout=20) as answer:
+                    page = answer.read(12_000_000).decode("utf-8", "replace")
+                data, read, found = "".join(json.loads(part)[1] for part in re.findall(
+                    r"self\.__next_f\.push\((\[1,.*?\])\)</script>", page, re.S)), json.JSONDecoder(), {}
+                for start in re.finditer(r'\{"artistsYouHear":', data):
+                    try:
+                        one = read.raw_decode(data, start.start())[0]
+                        number = one.get("streamingChannelNumber")
+                        if number and re.fullmatch(r"[0-9a-f-]{36}", one["uuid"]):
+                            found.setdefault(one["uuid"], one)
+                    except (ValueError, KeyError, TypeError):
+                        continue
+                if not found:
+                    raise ValueError("the channel guide looks different")
+                self.known, self.when = list(found.values()), time.monotonic()
+            return self.known
+
+    def picture(self, one):
+        key = re.match(r"/((?:if|aem)/[\w./-]+)", str((one.get("web_2_0_image") or {}).get("url") or ""))
+        ask = json.dumps({"key": key[1], "edits": [{"resize": {"width": 200, "height": 200}}, {"format": {"type": "jpeg"}}]},
+                         separators=(",", ":")) if key else ""
+        return SXM_PICTURES + base64.b64encode(ask.encode()).decode() if ask else ""
+
+    def search(self, text):
+        """The channels that go with some words: by name first, then by who they play, then by what they are about."""
+        words = [w for w in re.split(r"[^\w]+", simple(text)) if w]
+        if not words:
+            return []
+        look, hits = re.compile(r"\b" + r"[^\w]+".join(words) + r"\b"), []
+        for one in self.guide():
+            stars = [str(a) for a in one.get("artistsYouHear") or []] + [str(a.get("name")) for a in (one.get("featured_talents") or {}).get("talents") or []]
+            star = next((a for a in stars if look.search(simple(a))), None)
+            about = [str(one.get(k) or "") for k in ("shortDescription", "genreTitle", "mediumDescription", "longDescription")]
+            rank = 0 if look.search(simple(str(one["displayName"]))) else 1 if star else 2 if any(look.search(simple(a)) for a in about) else 3
+            if rank < 3:
+                hits.append((rank, one["streamingChannelNumber"], {"id": one["uuid"], "name": str(one["displayName"])[:120], "number": one["streamingChannelNumber"],
+                             "about": about[0][:200], "plays": (star or "")[:120], "art": self.picture(one)}))
+        return [one for _, _, one in sorted(hits, key=lambda x: x[:2])][:40]
+
+
+CHANNELS = Channels()
+
+
+def simple(text):
+    return "".join(c for c in unicodedata.normalize("NFKD", text.casefold()) if not unicodedata.combining(c))
 
 
 def plain(text):
@@ -1233,6 +1314,12 @@ PLAY = {
         if(!b.classList.contains('sc-button-pause'))b.click();return''}""",
         """()=>{const a=document.querySelector('.playbackSoundBadge__titleLink'),t=document.querySelector('.playbackTimeline__progressWrapper');if(!a)return null;
         return{id:new URL(a.href).pathname,on:!!document.querySelector('.playControl.playing'),ended:false,pos:+t?.getAttribute('aria-valuenow')||0,dur:+t?.getAttribute('aria-valuemax')||0}}"""),
+    # The newer version of its site starts the song by itself; on the older one its play button is pressed. See Deck.heard.
+    "amazon": (r"B[0-9A-Z]{9}", "https://music.amazon.com/tracks/{id}?do=play", """async()=>{const nap=t=>new Promise(r=>setTimeout(r,t));
+        const on=()=>navigator.mediaSession?.playbackState==='playing'||[...document.querySelectorAll('audio,video')].some(v=>!v.paused);
+        const button=()=>document.querySelector('music-button#detailHeaderButton1[icon-name="play"]')||[...document.querySelectorAll('main button,[data-testid="Page"] button')].find(b=>b.textContent.trim()==='Play');
+        for(let i=0,seen=0;i<80;i++){await nap(250);if(on())return'';if(button()&&++seen>14){button().click();return''}}
+        throw Error('It did not offer that song.')}""", None),
 }
 
 
@@ -1496,7 +1583,11 @@ class Deck:
         if not state or not state.get("title"):
             return None
         on, pos, dur, last = state["status"] == "Playing", state["position"] / 1000, state["length"] / 1000, self.last
-        ours = plain(state["title"]) == plain(one["title"]) and same({**one, "artist": state["artist"]})[1] == same(one)[1]
+        played = {**one, "title": EXPLICIT.sub("", state["title"]), "artist": state["artist"]}
+        if one["service"] == "amazon":  # it was sent to that one song, and writes its artists in more than one way
+            ours = same(played)[0] == same(one)[0]
+        else:
+            ours = plain(state["title"]) == plain(one["title"]) and same(played)[1] == same(one)[1]
         near = last and last["dur"] and last["pos"] > last["dur"] - 8
         return {"id": one["id"] if ours else "another", "on": on, "ad": not ours and plain(state["title"]) in ("advertisement", "spotify"),
                 "ended": bool(ours and not on and near and (pos < 2 or pos > dur - 1.5)), "pos": pos, "dur": dur}
@@ -1519,6 +1610,11 @@ class Deck:
                 self.state, self.last = "on", now
                 HISTORY.add(one)
                 self.tell()
+            elif one["service"] == "amazon" and not ours and now["on"] and time.monotonic() - self.since > 15:
+                WEBPLAYERS.pause_all()
+                log("amazon: it plays another song than the one asked for")
+                self.tell("Amazon Music played a different song. Some of its plans only shuffle, so this one was skipped.")
+                self.finish()
             elif time.monotonic() - self.since > 40:
                 self.stop(one, f"That song didn't start. Under Accounts, open {WEB[one['service']][0]} to see if it is asking you something.")
             return
@@ -1882,6 +1978,17 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 deep = data.get("deep") is True
                 return self.reply(200, {"songs": search_one(data["service"], str(data["text"])[:200], deep),
                                         "more": not deep and data["service"] in SLOWER})
+            if path == "/channels":
+                try:
+                    return self.reply(200, {"channels": CHANNELS.search(str(data["text"])[:200])})
+                except (OSError, ValueError, KeyError) as error:
+                    log("SiriusXM guide:", error)
+                    raise RuntimeError("SiriusXM's channel guide did not answer.") from None
+            if path == "/channel":
+                if not re.fullmatch(r"[0-9a-f-]{36}", str(data["id"])):
+                    raise ValueError("Nightdeck can't open that channel.")
+                WEBPLAYERS.viewed("siriusxm").go(f"https://www.siriusxm.com/player/channel-linear/entity/{data['id']}")
+                return self.reply(200, {})
             if path == "/library":
                 return self.reply(200, apple(data["what"], str(data.get("id", "")), int(data.get("offset", 0))))
             if path == "/cover":

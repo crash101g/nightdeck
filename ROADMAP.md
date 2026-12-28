@@ -11,9 +11,6 @@ nothing to install.
   connection, and home network only.
 - Also needed: a layout for small screens, and starting with the computer.
 
-## Amazon Music and SiriusXM in the All search
-Amazon Music songs in the same list, and SiriusXM channels in a part of their own.
-
 ## Back in the All search
 Every service has Back and Home above its page. All should get a Back to the previous search.
 

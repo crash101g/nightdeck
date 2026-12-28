@@ -182,3 +182,6 @@ body.floatonly #club .wash{animation:float 24s ease-in-out infinite alternate}bo
 .sorts .undo{color:#fff;background:#ffffff2c}
 @media (max-width:760px){.hits.up .hit,.hits.up:has(.from) .hit{grid-template-columns:30px minmax(0,1fr) auto}.up .from{padding-left:40px}}
 .up .adds{grid-column:4}@media (max-width:760px){.up .adds{grid-column:3;grid-row:1}}
+/* five services in two lines, or in three when there is less room */
+@media (min-width:1181px){.from.all{width:384px}}@media (min-width:761px) and (max-width:1180px){.from.all{min-height:112px}}
+.hit.radio{grid-template-columns:minmax(0,1fr)}
