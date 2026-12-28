@@ -50,6 +50,13 @@ Tested on Pop!_OS 24.04 (COSMIC) with Microsoft Edge from Flathub. Google Chrome
 
 Then open **Accounts** and set up the services you use.
 
+To have Nightdeck in your app menu, with its own icon in the dock:
+
+    ./nightdeck/setup.sh
+
+`./nightdeck/setup.sh --remove` takes it out again. The dock icon is tested with Edge on COSMIC; other browsers and desktops
+may show the browser's icon instead.
+
 **Keys:** `Space` play or pause, `←` `→` 15 seconds, `/` search, `Esc` close the big player, `Alt`+`←` back on a service's page or in Apple Music.
 
 ## Privacy and safety
