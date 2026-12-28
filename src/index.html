@@ -22,13 +22,14 @@
   <div class="end"><button id="big" class="text">Big player</button></div>
 </footer>
 <div id="full" class="hidden" role="dialog" aria-modal="true" aria-label="Now playing">
-  <div class="fhead"><button id="fclose"></button><span id="fwhere"></span><button id="flights" class="text"></button><button id="flyrics" class="text" aria-pressed="false" aria-controls="fwords" title="Looks up the title and artist in LRCLIB, a free public lyrics library">Lyrics</button></div>
+  <div class="fhead"><button id="fclose"></button><span id="fwhere"></span><button id="flights" class="text"></button><span class="extras"><button id="flyrics" class="text" aria-pressed="false" aria-controls="fwords" title="Looks up the title and artist in LRCLIB, a free public lyrics library">Lyrics</button><button id="fkaraoke" class="text" aria-pressed="false" title="Turns the singer down while the music plays, and shows the lyrics">Experimental Karaoke</button></span></div>
   <div class="cover" id="fart"></div>
   <section id="fwords" tabindex="0" aria-label="Lyrics" hidden></section>
   <div class="finfo"><div id="ftitle"></div><div id="fsub"></div></div>
   <div class="fseek" id="fseek" role="slider" tabindex="0" aria-label="Position in song" aria-valuemin="0"><div class="track"><div class="fill" id="ffill"></div><div class="knob" id="fknob"></div></div></div>
   <div class="ftimes"><span id="fcur">0:00</span><span id="fdur">0:00</span></div>
   <div class="fctl"><button id="fprev"></button><button id="fback" class="skip"></button><button id="fplay"></button><button id="ffwd" class="skip"></button><button id="fnext"></button></div>
+  <label id="fvoice" hidden><span>Singer</span><input type="range" min="0" max="100" step="5" value="0" aria-label="How much of the singer to keep"><output>Off</output></label>
 </div>
 <div id="toast" role="status"></div>
 <script src="/app.js"></script>

@@ -359,6 +359,11 @@ const drop=()=>{const at=dragging;if(at==null)return;command('seek',at).finally(
 $('#bseek').onchange=()=>{drop();$('#bseek').blur()};
 const fs=$('#fseek'),fat=e=>{const r=fs.getBoundingClientRect();dragging=Math.max(0,Math.min(1,(e.clientX-r.left)/r.width))*(playing()?.dur||0);times()};
 fs.onpointerdown=e=>{if(!playing()?.seek)return;fs.setPointerCapture(e.pointerId);fat(e);fs.onpointermove=fat};fs.onpointerup=fs.onpointercancel=()=>{fs.onpointermove=null;drop()};
+// Karaoke, an experiment: Nightdeck turns down what is in the middle of the sound, which is mostly the singer.
+const KA={on:false,voice:0,busy:false,timer:0};
+function karaoke(){$('#fkaraoke').setAttribute('aria-pressed',String(KA.on));$('#fkaraoke').disabled=KA.busy;$('#fvoice').hidden=!KA.on;$('#fvoice input').value=KA.voice;$('#fvoice output').textContent=KA.voice?KA.voice+'%':'Off'}
+$('#fkaraoke').onclick=()=>tryIt(async()=>{KA.busy=true;karaoke();try{Object.assign(KA,await post('/karaoke',{on:!KA.on,voice:KA.voice}));if(KA.on&&!L.open){L.open=true;lyrics()}}finally{KA.busy=false;karaoke();$('#fkaraoke').focus({focusVisible:false})}});
+$('#fvoice input').oninput=e=>{KA.voice=+e.target.value;karaoke();clearTimeout(KA.timer);KA.timer=setTimeout(()=>tryIt(()=>post('/karaoke',{on:KA.on,voice:KA.voice})),120)};
 addEventListener('resize',()=>{L.hands=1});  // long ago: the line goes back to the middle
 $('#flyrics').onclick=()=>{L.open=!L.open;lyrics();times()};
 for(const t of ['wheel','touchmove','keydown','pointerdown'])$('#fwords').addEventListener(t,()=>{L.hands=performance.now()},{passive:true});
@@ -402,8 +407,8 @@ function web(w){const id=w.service,was=S.web[id];
   else{S.web[id]={...w,at:performance.now()};if(!S.active||w.status==='Playing'&&was?.status!=='Playing')S.active=id}
   if(!!was!==!!w.open&&(S.home||S.svc===id)||was?.status!==w.status&&S.svc==='all'&&!S.home&&A.at===0)show();paint()}
 on('queue',d=>{S.q=d;if(d.note)toast(d.note);if(d.state==='on')S.you=null;if(!S.home&&(S.all?S.tab!=='you':S.svc==='all'))show();paint()});
-on('hello',d=>{S.q=d.queue;K.list=d.saved_queues;asked=null;S.web={};S.active='';know(d);for(const w of d.web)web(w);if(!S.asked){S.asked=true;if(!SERVICES.some(s=>ready(s.id)))S.home=true}show();paint()});
-on('web',web);on('l',l=>{target=l});
+on('hello',d=>{S.q=d.queue;K.list=d.saved_queues;Object.assign(KA,d.karaoke);karaoke();asked=null;S.web={};S.active='';know(d);for(const w of d.web)web(w);if(!S.asked){S.asked=true;if(!SERVICES.some(s=>ready(s.id)))S.home=true}show();paint()});
+on('web',web);on('karaoke',d=>{Object.assign(KA,d);karaoke();toast('Karaoke stopped. The music goes on as usual.')});on('l',l=>{target=l});
 $('#accounts').onclick=()=>{S.home=!S.home;show()};
 ev.onerror=()=>{$('#bsub').textContent='Nightdeck stopped. Start it again from the app menu.'};
 show();paint();

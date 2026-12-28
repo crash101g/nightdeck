@@ -32,7 +32,7 @@ from gi.repository import Gio, GLib
 HERE = os.path.dirname(os.path.realpath(__file__))
 MARK = str(os.stat(__file__).st_mtime_ns)  # tells an updated Nightdeck from the one that is still running
 
-VERSION = "1.8.0-test41"
+VERSION = "1.8.0-test43"
 NAME = "nightdeck-one-window"  # its own folders, so the installed Nightdeck and its sign-ins are left alone
 DATA = os.path.join(os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share"), NAME)
 RUNTIME = os.path.join(os.environ.get("XDG_RUNTIME_DIR") or DATA, NAME)
@@ -176,7 +176,8 @@ class Browser:
         if control:
             if not self.screen or not self.screen.env:
                 raise RuntimeError("The hidden screen is missing. Install the xvfb package and start Nightdeck again.")
-            ends, env = control.ends, self.screen.env
+            # its sound gets a mark, by which Karaoke knows it; and nothing about where it is played is remembered
+            ends, env = control.ends, {**self.screen.env, "PULSE_PROP": f"nightdeck.service={profile} state.restore-target=false"}
             # these windows cover each other, and a covered one would stop drawing and slow down
             cmd += ["--ozone-platform=x11", "--autoplay-policy=no-user-gesture-required",
                     "--disable-backgrounding-occluded-windows", "--disable-renderer-backgrounding",
@@ -1201,7 +1202,7 @@ class Lyrics:
 
     def look(self, title, artist, key, length):
         rows = []
-        if length:
+        if 0 < length <= 3600:  # it takes no longer ones
             rows = [self.ask("get", track_name=title, artist_name=artist, duration=length)]
         far = lambda row: abs((row.get("duration") or 0) - length) if length else 0
         fits = lambda row: row and COVERS.key(str(row.get("trackName")), str(row.get("artistName"))) == key
@@ -1953,6 +1954,167 @@ class Levels:
                     time.sleep(1)
 
 
+class Karaoke:
+    """An experiment. Singers are mostly mixed the same into left and right, so what both sides share is taken out, but for
+    the deepest and highest notes. A filter of the computer's own sound system does it while the music plays: nothing is
+    recorded or saved, and only the sound of Nightdeck's own windows goes through it."""
+    SINK = "nightdeck_karaoke"
+    PARTS = [("l", "copy", ""), ("r", "copy", ""), ("mid", "mixer", '"Gain 1" = 0.5 "Gain 2" = 0.5'), ("side", "mixer", '"Gain 1" = 0.85 "Gain 2" = -0.85'),
+             ("lo1", "bq_lowpass", "Freq = 140.0 Q = 0.707"), ("lo2", "bq_lowpass", "Freq = 140.0 Q = 0.707"),
+             ("hi1", "bq_highpass", "Freq = 7500.0 Q = 0.707"), ("hi2", "bq_highpass", "Freq = 7500.0 Q = 0.707"), ("outl", "mixer", ""), ("outr", "mixer", "")]
+    LINKS = ["l>mid:In 1", "r>mid:In 2", "l>side:In 1", "r>side:In 2", "mid>lo1:In", "lo1>lo2:In", "mid>hi1:In", "hi1>hi2:In",
+             "l>outl:In 1", "side>outl:In 2", "lo2>outl:In 3", "hi2>outl:In 4", "r>outr:In 1", "side>outr:In 2", "lo2>outr:In 3", "hi2>outr:In 4"]
+
+    def __init__(self):
+        self.on, self.voice, self.process, self.lock = False, 0.0, None, threading.RLock()
+
+    def public(self):
+        return {"on": self.on, "voice": round(self.voice * 100)}
+
+    def gains(self):
+        return {f"{side}:Gain {n}": round(self.voice if n == 1 else 1 - self.voice, 3) for side in ("outl", "outr") for n in (1, 2, 3, 4)}
+
+    def config(self):
+        first = self.gains()
+        nodes = "\n".join('{ type = builtin name = %s label = %s control = { %s } }' % (
+            name, label, control or " ".join(f'"{key.split(":")[1]}" = {value}' for key, value in first.items() if key.startswith(name + ":")))
+            for name, label, control in self.PARTS)
+        links = "\n".join('{ output = "%s:Out" input = "%s" }' % tuple(link.split(">")) for link in self.LINKS)
+        return """context.properties = { log.level = 0 }
+context.spa-libs = { audio.convert.* = audioconvert/libspa-audioconvert support.* = support/libspa-support }
+context.modules = [
+  { name = libpipewire-module-rt args = { nice.level = -11 } flags = [ ifexists nofail ] }
+  { name = libpipewire-module-protocol-native } { name = libpipewire-module-client-node } { name = libpipewire-module-adapter }
+  { name = libpipewire-module-filter-chain args = {
+    node.description = "Nightdeck karaoke" media.name = "Nightdeck karaoke"
+    filter.graph = { nodes = [ %s ] links = [ %s ] inputs = [ "l:In" "r:In" ] outputs = [ "outl:Out" "outr:Out" ] }
+    capture.props = { node.name = "%s" media.class = Audio/Sink audio.channels = 2 audio.position = [ FL FR ] priority.session = 1 priority.driver = 1 }
+    playback.props = { node.name = "%s_out" audio.channels = 2 audio.position = [ FL FR ] node.passive = true state.restore-target = false state.restore-props = false }
+  } } ]
+""" % (nodes, links, self.SINK, self.SINK)
+
+    @staticmethod
+    def ask(*what):
+        done = subprocess.run(["pactl", "-f", "json", "list", *what], capture_output=True, text=True, timeout=5)
+        return json.loads(done.stdout or "[]")
+
+    def sink(self):
+        return next((one for one in self.ask("sinks") if one["name"] == self.SINK), None)
+
+    def want(self, on, voice):
+        with self.lock:
+            self.voice = min(1.0, max(0.0, voice))
+            if on and not (self.process and self.process.poll() is None):
+                self.start()
+            elif on:
+                self.tune()
+            elif self.process:
+                self.close()
+            self.on = on
+        return self.public()
+
+    def start(self):
+        if not shutil.which("pipewire") or not shutil.which("pactl"):
+            raise RuntimeError("Karaoke needs PipeWire and the pulseaudio-utils package.")
+        path = os.path.join(RUNTIME, "karaoke.conf")
+        with open(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as f:
+            f.write(self.config())
+        tried = queue.Queue()
+        threading.Thread(target=self.keep, args=(path, tried), daemon=True).start()
+        try:
+            self.process = tried.get(timeout=6)
+        except queue.Empty:
+            self.process = None
+        if not self.process:
+            raise RuntimeError("Karaoke did not start. It needs a computer that plays sound with PipeWire.")
+
+    def launch(self, path):
+        guard = shutil.which("setpriv")  # ends it even if Nightdeck is killed; the music then goes on without it
+        process = subprocess.Popen(([guard, "--pdeathsig", "TERM"] if guard else []) + ["pipewire", "-c", path],
+                                   stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        for _ in range(30):
+            time.sleep(0.1)
+            if process.poll() is None and self.sink():
+                return process
+        process.kill()
+        process.wait()
+
+    def keep(self, path, tried):
+        """Starts the filter and stays with it. The guard ends the filter together with the thread that started it, so that
+        must be this one, and never one that only answers a click."""
+        process = self.launch(path)
+        tried.put(process)
+        while process:
+            time.sleep(0.05)  # until start() has taken it
+            began = time.monotonic()
+            self.follow(process)
+            with self.lock:
+                if self.process is not process:
+                    return  # switched off
+                log("karaoke: the filter stopped by itself:", process.returncode)
+                self.process = process = self.launch(path) if time.monotonic() - began > 5 else None
+                if process:
+                    self.tune()
+                else:  # the music goes on without it
+                    self.on = False
+                    HUB.send("karaoke", self.public())
+
+    def tune(self):
+        sink = self.sink()
+        if sink:
+            params = " ".join(f'"{key}" {value}' for key, value in self.gains().items())
+            subprocess.run(["pw-cli", "set-param", str(sink["properties"]["object.id"]), "Props", "{ params = [ %s ] }" % params],
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=5)
+
+    def ours(self):
+        return [one for one in self.ask("sink-inputs") if one["properties"].get("nightdeck.service") in WEB]
+
+    def move(self, one, to):
+        subprocess.run(["pactl", "move-sink-input", str(one["index"]), to], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=5)
+
+    def follow(self, process):
+        """Songs and services start new sounds all the time: each is sent through the filter as soon as it is there."""
+        news = subprocess.Popen(["pactl", "subscribe"], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+        try:
+            while process.poll() is None and self.process is process:
+                try:
+                    sink = self.sink()
+                    for one in self.ours():
+                        if sink and one["sink"] != sink["index"]:
+                            with self.lock:
+                                if self.process is process:
+                                    self.move(one, self.SINK)
+                except (OSError, ValueError, KeyError, subprocess.SubprocessError) as error:
+                    log("karaoke:", error)
+                end = time.monotonic() + 1  # and once a second in any case
+                while (left := end - time.monotonic()) > 0 and self.process is process:
+                    if news.poll() is not None or not select.select([news.stdout], [], [], left)[0]:
+                        time.sleep(max(0, min(0.3, left)) if news.poll() is not None else 0)
+                        continue
+                    if b"sink-input" in os.read(news.stdout.fileno(), 65536):
+                        break
+        finally:
+            news.kill()
+            news.wait()
+            news.stdout.close()
+
+    def close(self):
+        with self.lock:
+            process, self.process, self.on = self.process, None, False
+            if not process:
+                return
+            try:
+                for one in self.ours():
+                    self.move(one, "@DEFAULT_SINK@")
+            except (OSError, ValueError, KeyError, subprocess.SubprocessError) as error:
+                log("karaoke:", error)
+            process.terminate()
+            process.wait()
+
+
+KARAOKE = Karaoke()
+
+
 # ------------------------------------------------------------------ local web server
 TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8",
          ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml"}
@@ -2065,7 +2227,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self.send_header("Content-Type", "text/event-stream")
             self.send_header("Cache-Control", "no-store")
             self.end_headers()
-            first = {"web": WEBPLAYERS.all(), "version": VERSION, "queue": DECK.public(), "saved_queues": SAVED.public(), **WEBPLAYERS.accounts()}
+            first = {"web": WEBPLAYERS.all(), "version": VERSION, "queue": DECK.public(), "saved_queues": SAVED.public(), "karaoke": KARAOKE.public(), **WEBPLAYERS.accounts()}
             self.wfile.write(f"event: hello\ndata: {json.dumps(first)}\n\n".encode())
             self.wfile.flush()
             quiet = 0
@@ -2204,6 +2366,11 @@ class Handler(http.server.BaseHTTPRequestHandler):
                     return self.reply(400, {"error": "unknown service"})
                 WEBPLAYERS.sign_out(service)
                 return self.reply(200, WEBPLAYERS.accounts())
+            if path == "/karaoke":
+                try:
+                    return self.reply(200, KARAOKE.want(bool(data["on"]), float(data.get("voice", 0)) / 100))
+                except subprocess.SubprocessError:
+                    raise RuntimeError("The sound system did not answer.") from None
             if path == "/levels":
                 LEVELS.want(bool(data.get("on")))
                 return self.reply(200, {})
@@ -2335,6 +2502,7 @@ def main():
     finally:
         LEVELS.want(False)
         WEBPLAYERS.close()
+        KARAOKE.close()
         app.browser.close("player", app.ui, 3)
         app.browser.screen.close()
 

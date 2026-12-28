@@ -32,6 +32,9 @@ SiriusXM channels too. Free and open source, for Linux.
 - **A big player for late evenings**, with large album art and slowly floating lights.
 - **Lyrics that follow the music.** Press Lyrics in the big player, whichever service the song comes from. The line being sung
   lights up. They come from [LRCLIB](https://lrclib.net), a free public library, so rare songs and remixes may have none.
+- **Karaoke, an experiment.** Turns the singer down while the lyrics roll, with a slider for how much voice to keep. It takes
+  out what is in the middle of the sound, so results differ from song to song: echo and backing singers can stay, some
+  instruments get quieter, and mono recordings don't work. It needs PipeWire, and nothing is recorded.
 - **Smooth transitions.** Apple Music songs can blend into each other. You switch it on in the queue.
 - **One window.** Each service's own site opens inside Nightdeck, with Back, Top, Home and Reload where you need them. A
   normal browser window opens only when you sign in.
@@ -40,7 +43,7 @@ SiriusXM channels too. Free and open source, for Linux.
 
 <img src="docs/queue.webp" alt="Dragging a song to a new place in a queue with songs from four services">
 
-<img src="docs/lyrics.webp" alt="The big player with lyrics beside the album art. The line being sung is lit">
+<img src="docs/lyrics.webp" alt="The big player with lyrics beside the album art, the line being sung lit, and a slider for the singer under the controls">
 
 *The songs, artists and lyrics in these pictures are made up.*
 

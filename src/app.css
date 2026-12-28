@@ -202,3 +202,7 @@ body.floatonly #club .wash{animation:float 24s ease-in-out infinite alternate}bo
 @media (max-width:999px){.sung{padding-top:92px!important}.sung #fart{display:none}.sung #fwords{flex:1;min-height:0;width:100%;max-width:640px}#fwords li{font-size:23px}}
 @media (max-height:640px){#fwords li{font-size:21px;padding:6px 0}}
 @media (prefers-reduced-motion:reduce){#fwords li{transition:none!important}}
+
+.extras{display:flex;gap:10px}#flyrics,#fkaraoke{padding:11px 22px}#fkaraoke[aria-pressed=true]{background:#fff;color:#0b0713}
+#fvoice{display:flex;gap:14px;align-items:center;width:100%;max-width:380px;color:#ddd;font-weight:600}#fvoice[hidden]{display:none}#fvoice output{min-width:44px;text-align:right;font-variant-numeric:tabular-nums}
+@media (max-width:620px){#fwhere{display:none}#flyrics,#fkaraoke{padding:11px 15px;font-size:15px}}
