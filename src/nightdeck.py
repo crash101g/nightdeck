@@ -30,8 +30,9 @@ import urllib.request
 from gi.repository import Gio, GLib
 
 HERE = os.path.dirname(os.path.realpath(__file__))
+MARK = str(os.stat(__file__).st_mtime_ns)  # tells an updated Nightdeck from the one that is still running
 
-VERSION = "1.8.0-test29"
+VERSION = "1.8.0-test32"
 NAME = "nightdeck-one-window"  # its own folders, so the installed Nightdeck and its sign-ins are left alone
 DATA = os.path.join(os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share"), NAME)
 RUNTIME = os.path.join(os.environ.get("XDG_RUNTIME_DIR") or DATA, NAME)
@@ -1711,7 +1712,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         app = self.server.app
         if not self.ours():
             return self.reply(403)
-        if url.path == "/open":
+        if url.path == "/nightdeck":  # the dock knows the window by this address: see StartupWMClass
             if app.redeem(urllib.parse.parse_qs(url.query).get("k", [""])[0]):
                 return self.reply(302, extra=[("Location", "/"),
                     ("Set-Cookie", f"nightdeck={app.secret}; HttpOnly; SameSite=Strict; Path=/")])
@@ -1795,6 +1796,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
         app = self.server.app
         if path == "/again" and self.ours() and secrets.compare_digest(
                 (self.headers.get("X-Nightdeck") or "").encode(), app.secret.encode()):
+            if app.leaving or HUB.last_gone and not HUB.subs or self.headers.get("X-Nightdeck-Mark") != MARK:
+                app.leaving = True  # its window is closed, or it was updated: the new one takes over
+                return self.reply(409)
             app.show()
             return self.reply(200, {})
         if not self.allowed() or self.headers.get("Content-Type") != "application/json":
@@ -1894,13 +1898,14 @@ class Server(http.server.ThreadingHTTPServer):
 class App:
     def __init__(self):
         self.browser, self.secret, self.keys, self.ui = Browser(), secrets.token_urlsafe(32), {}, None
+        self.leaving = False
         self.server = Server(("127.0.0.1", 0), Handler)
         self.server.app = self
 
     def link(self):
         key = secrets.token_urlsafe(24)
         self.keys = {key: time.monotonic()}  # a newer link replaces an unused older one
-        return f"http://127.0.0.1:{self.server.server_port}/open?k={key}"
+        return f"http://127.0.0.1:{self.server.server_port}/nightdeck?k={key}"
 
     def redeem(self, key):
         made = self.keys.pop(key, None)
@@ -1917,6 +1922,9 @@ class App:
         began, was_on = time.monotonic(), []
         while True:
             time.sleep(0.1)
+            if self.leaving:
+                DECK.held = True
+                return WEBPLAYERS.hush()
             gone = HUB.last_gone
             closed = self.ui.poll() is not None
             away = time.monotonic() - (gone or began)
@@ -1934,25 +1942,34 @@ class App:
                     DECK.held = True
                 WEBPLAYERS.hush()  # again and again, for a song that was still loading
             if closed and not HUB.subs and away > (3 if gone else 20):
+                self.leaving = True
                 return
 
 
 def already_running(lock_path):
+    """Take the lock, or have the running Nightdeck show its window. One that is closing is waited for."""
     os.makedirs(RUNTIME, mode=0o700, exist_ok=True)
     lock = open(lock_path, "a+")
     os.chmod(lock_path, 0o600)
-    try:
-        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        return lock, False
-    except BlockingIOError:
-        lock.seek(0)
+    began = time.monotonic()
+    while True:
         try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            return lock, False
+        except BlockingIOError:
+            pass
+        try:
+            lock.seek(0)
             port, secret = lock.read().split()
-            request = urllib.request.Request(f"http://127.0.0.1:{int(port)}/again", b"", {"X-Nightdeck": secret})
+            request = urllib.request.Request(f"http://127.0.0.1:{int(port)}/again", b"", {"X-Nightdeck": secret, "X-Nightdeck-Mark": MARK})
             urllib.request.build_opener(urllib.request.ProxyHandler({})).open(request, timeout=5).close()
-        except (ValueError, OSError) as error:
-            log("already running, but it didn't answer:", error)
-        return lock, True
+            return lock, True
+        except (ValueError, OSError) as error:  # closing, or only just starting
+            if time.monotonic() - began > 40:
+                tell("Nightdeck is still closing. Try again in a moment.")
+                log("already running, but it didn't answer:", error)
+                return lock, True
+        time.sleep(0.2)
 
 
 def tell(message):

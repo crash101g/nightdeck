@@ -149,6 +149,7 @@ function visit(tab,open=[],query=S.query){const last=S.open.at(-1),next=open.at(
   if(tab!==S.tab||last?.what!==next?.what||last?.id!==next?.id||tab==='found'&&query!==S.query)remember();
   Object.assign(S,{tab,open,query});show();$('#view').scrollTop=0}
 function goBack(){const p=S.past.pop();if(!p)return;Object.assign(S,{tab:p.tab,open:p.open,query:p.query});$('#q').value=p.tab==='found'?p.query:'';show();$('#view').scrollTop=p.top;shelves().forEach((x,i)=>x.scrollLeft=p.side[i]||0)}
+function reload(){const open=S.open.at(-1);if(S.tab==='you')S.you=null;else delete S.lib[open?open.what+open.id:S.tab==='found'?'search'+S.query:S.tab];show();$('#view').scrollTop=0}
 const goHome=()=>{$('#q').value='';visit('discover')};
 const openList=r=>visit(S.tab,[...S.open,{what:r.open,id:r.id,name:r.name}]);
 const tiles=rows=>h('div',{class:'tiles'},...rows.map(r=>h('button',{type:'button',class:'tile'+(r.open==='artist'?' artist':''),onclick:()=>openList(r)},cover(sized(r.art,400),r.name),h('b',{},r.name),h('span',{},r.artist))));
@@ -157,8 +158,7 @@ function more(what,id,d){const none=!d.groups.length;return d.busy?h('p',{class:
 function applePage(){const open=S.open.at(-1),what=open?open.what:S.tab==='found'?'search':S.tab,id=open?open.id:what==='search'?S.query:'';lib(what,id);const d=S.lib[what+id];
   const all=d.groups.filter(g=>g.songs).flatMap(g=>g.rows),mixed=what==='discover'||what==='search',go=rows=>pickFrom(wrap(rows),0);
   if(open)$('#where').textContent=open.name;
-  $('#tools').replaceChildren(...(all.length&&!mixed?[...(open?[btn('Play',()=>go(all),true)]:[]),btn('Shuffle',()=>go(mix(all)))]:[]),
-    open||what==='search'?'':btn('Refresh',()=>{delete S.lib[what];show()}));
+  $('#tools').replaceChildren(...(all.length&&!mixed?[...(open?[btn('Play',()=>go(all),true)]:[]),btn('Shuffle',()=>go(mix(all)))]:[]));
   const at=$('#view').scrollTop,flat=!mixed&&what!=='artist',foot=more(what,id,d),parts=d.groups.map(g=>{const few=what==='search'&&g.songs&&!d.every&&g.rows.length>5,body=g.songs?songs(wrap(g.rows),few?5:undefined):tiles(g.rows);
     return flat?body:h('div',{class:'shelf'},g.title&&h('h3',{},g.title),body,few?h('p',{class:'fine'},btn('More songs',()=>{d.every=true;show()})):what==='search'&&g.songs&&foot)});
   put(...parts,!d.groups.length&&!d.busy&&!d.error&&h('p',{class:'note'},what==='search'?`Nothing found for “${id}”.`:open?'Nothing in here that Nightdeck can play.':LIB[what]&&what!=='discover'?`No ${what} in your library yet.`:'Nothing to show right now.'),
@@ -211,7 +211,7 @@ function everywhere(){const v=$('#view'),names=l=>l.map(x=>BY[x].name).join(', '
   v.scrollTop=at}
 
 function allMusic(){allPage();
-  if(ready('applemusic')||S.past.length)$('#tools').prepend(btn('← Back',goBack,false,{title:'The page before this one (Alt+←)',disabled:!S.past.length}),btn('Home',goHome,false,{title:'To the start of Apple Music'}))}
+  if(ready('applemusic')||S.past.length)$('#tools').prepend(btn('← Back',goBack,false,{title:'The page before this one (Alt+←)',disabled:!S.past.length}),btn('↑ Top',()=>{$('#view').scrollTop=0},false,{title:'Up to the start of the list'}),btn('Home',goHome,false,{title:'To the start of Apple Music'}),btn('Reload',reload,false,{title:'Get this page again'}))}
 function allPage(){const tabs=[...Object.entries(LIB),['you','Played lately'],...(S.query?[['found','Search results']]:[]),['queue',`Queue${S.q.items.length?` (${S.q.items.length})`:''}`]];
   $('#where').textContent='Apple Music';
   $('#tabs').replaceChildren(...tabs.map(([id,name])=>h('button',{type:'button',role:'tab','aria-selected':String(S.tab===id),onclick:()=>visit(id)},name)));
