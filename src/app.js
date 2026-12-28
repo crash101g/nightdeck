@@ -58,12 +58,31 @@ function paint(){
   // the small cover is here at once; the sharp one takes its place when it has loaded
   if(p?.large&&p.large!==sharp){const url=sharp=p.large;for(const b of['#bart','#fart']){const i=h('img',{class:'sharp',src:sized(url,b==='#fart'?1000:200),alt:''});i.onload=()=>{if(shown===id&&sharp===url)$(b).replaceChildren(i)}}}
   $('#fwhere').textContent=p?BY[p.from].name:'';
-  drawServices();times();lights()}
+  drawServices();times();lights();lyrics()}
 let dragging=null;
 function times(){const p=playing(),d=p?.dur||0,c=dragging??(p?.pos||0),f=d?Math.min(1,c/d):0;
   $('#ffill').style.width=f*100+'%';$('#fknob').style.left=f*100+'%';for(const x of['#bcur','#fcur'])$(x).textContent=fmt(c);for(const x of['#bdur','#fdur'])$(x).textContent=p&&!d&&BY[p.from].live?'Live':fmt(d);
-  if(dragging==null||document.activeElement!==$('#bseek'))$('#bseek').value=f*1000;$('#fseek').setAttribute('aria-valuemax',Math.round(d/1000));$('#fseek').setAttribute('aria-valuenow',Math.round(c/1000));$('#fseek').setAttribute('aria-valuetext',fmt(c))}
+  if(dragging==null||document.activeElement!==$('#bseek'))$('#bseek').value=f*1000;$('#fseek').setAttribute('aria-valuemax',Math.round(d/1000));$('#fseek').setAttribute('aria-valuenow',Math.round(c/1000));$('#fseek').setAttribute('aria-valuetext',fmt(c));sing(c)}
 setInterval(()=>{if(!document.hidden)times()},250);
+
+/* ---------- lyrics, in the big player ---------- */
+// Only asked for while they are open. d: what came back; at: the line that is sung; hands: when the user last scrolled.
+const L={open:false,key:'',d:null,at:-1,hands:0};
+function lyrics(){const p=playing(),w=S.web[S.active],open=L.open&&!!p,shown=document.body.classList.contains('full'),key=open?[S.active,w.title,w.artist,w.length>0].join('|'):'';
+  $('#flyrics').disabled=!p;$('#flyrics').setAttribute('aria-pressed',String(L.open));$('#full').classList.toggle('sung',open);$('#fwords').hidden=!open;
+  if(!open){L.key='';return}if(!shown||key===L.key)return;
+  L.key=key;L.d=null;drawLyrics();if(!w.title)return;const service=S.active,mine=d=>{if(L.key!==key)return;L.d=d;drawLyrics()};
+  post('/lyrics',{service}).then(d=>{if(L.key===key&&d.title!==w.title)L.key='';else mine(d)}).catch(e=>mine({error:e.message}))}
+function drawLyrics(){const d=L.d,box=$('#fwords'),say=(...t)=>[h('p',{class:'say',role:'status'},...t)];L.at=-1;L.hands=0;
+  box.replaceChildren(...(!d?say('Looking for the lyrics…'):d.error?[...say(d.error),btn('Try again',()=>{L.key='';lyrics()})]:d.instrumental?say('This one is an instrumental: it has no words.'):!d.lines?say('No lyrics found for this song.')
+    :[!d.timed&&h('p',{class:'from-lib'},'These don’t follow along: there is no timing for this version.'),h('ol',{class:d.timed?'timed':''},...d.lines.map(([,t])=>h('li',{},t||(d.timed?'♪':'\u00a0'))))].filter(Boolean)),
+    ...(d?.lines?[h('p',{class:'from-lib'},'Lyrics from LRCLIB')]:[]));
+  box.scrollTop=0;times()}
+// Marks the line that is sung and keeps it in the middle, unless the user just scrolled to read something else.
+function sing(ms){const d=L.d;if(!d?.timed||$('#fwords').hidden)return;let n=d.lines.findIndex(l=>l[0]>ms+200);n=(n<0?d.lines.length:n)-1;const box=$('#fwords'),li=box.querySelectorAll('li');
+  if(n===L.at&&!L.hands)return;if(n!==L.at){li[L.at]?.removeAttribute('aria-current');li[n]?.setAttribute('aria-current','true');L.at=n}
+  if(L.hands){if(performance.now()-L.hands<5000)return;L.hands=0}
+  const e=li[Math.max(0,n)];box.scrollTo({top:n<0?0:e.offsetTop-box.clientHeight/2+e.offsetHeight/2,behavior:calm.matches?'auto':'smooth'})}
 
 /* ---------- services along the top ---------- */
 let servicesKey='';
@@ -340,7 +359,10 @@ const drop=()=>{const at=dragging;if(at==null)return;command('seek',at).finally(
 $('#bseek').onchange=()=>{drop();$('#bseek').blur()};
 const fs=$('#fseek'),fat=e=>{const r=fs.getBoundingClientRect();dragging=Math.max(0,Math.min(1,(e.clientX-r.left)/r.width))*(playing()?.dur||0);times()};
 fs.onpointerdown=e=>{if(!playing()?.seek)return;fs.setPointerCapture(e.pointerId);fat(e);fs.onpointermove=fat};fs.onpointerup=fs.onpointercancel=()=>{fs.onpointermove=null;drop()};
-function full(on){$('#full').classList.toggle('hidden',!on);document.body.classList.toggle('full',on);(on?$('#fplay'):$('#big')).focus({focusVisible:false});lights()}
+addEventListener('resize',()=>{L.hands=1});  // long ago: the line goes back to the middle
+$('#flyrics').onclick=()=>{L.open=!L.open;lyrics();times()};
+for(const t of ['wheel','touchmove','keydown','pointerdown'])$('#fwords').addEventListener(t,()=>{L.hands=performance.now()},{passive:true});
+function full(on){$('#full').classList.toggle('hidden',!on);document.body.classList.toggle('full',on);lyrics();(on?$('#fplay'):$('#big')).focus({focusVisible:false});lights()}
 document.addEventListener('keydown',e=>{const box=/^(INPUT|SELECT)$/.test(e.target.tagName)&&e.target.type!=='range',btn=e.target.tagName==='BUTTON';if(box||e.ctrlKey||e.altKey||e.metaKey)return;
   if(e.key==='Escape')full(false);else if(e.key===' '&&!btn){e.preventDefault();waiting()?goOn():command('toggle')}else if(e.key==='ArrowLeft'&&e.target.type!=='range')jump(-15000);else if(e.key==='ArrowRight'&&e.target.type!=='range')jump(15000);else if(e.key==='/'){e.preventDefault();full(false);$('#q').focus()}});
 

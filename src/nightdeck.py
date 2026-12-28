@@ -32,7 +32,7 @@ from gi.repository import Gio, GLib
 HERE = os.path.dirname(os.path.realpath(__file__))
 MARK = str(os.stat(__file__).st_mtime_ns)  # tells an updated Nightdeck from the one that is still running
 
-VERSION = "1.8.0-test40"
+VERSION = "1.8.0-test41"
 NAME = "nightdeck-one-window"  # its own folders, so the installed Nightdeck and its sign-ins are left alone
 DATA = os.path.join(os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share"), NAME)
 RUNTIME = os.path.join(os.environ.get("XDG_RUNTIME_DIR") or DATA, NAME)
@@ -1141,6 +1141,86 @@ class Covers:
 
 
 COVERS = Covers()
+
+
+class Lyrics:
+    """Words of the song that is on, from LRCLIB, a free public library. It is only asked while the user has lyrics open,
+    and gets the title, the first artist and the length, but not who asks or on which service."""
+    HOME = "https://lrclib.net/api/"
+    STAMP = re.compile(r"\[(\d{1,3}):(\d{1,2}(?:[.:]\d{1,3})?)\]")
+
+    def __init__(self):
+        self.known, self.lock = {}, threading.Lock()
+
+    def names(self, service, state):
+        """What the song may be called there: some write the artist in the title, and radio does it the other way round."""
+        title, artist = (EXPLICIT.sub("", str(state.get(k) or ""))[:200].strip() for k in ("title", "artist"))
+        if service == "siriusxm":
+            who, dash, what = artist.partition(" - ")
+            return [(what, who.split("/")[0])] if dash else []
+        found = [(title, artist)]
+        left, dash, right = title.partition(" - ")
+        if dash:
+            found += [(right, left)]
+        return found
+
+    def ask(self, what, **about):
+        try:
+            return fetch(self.HOME + what + "?" + urllib.parse.urlencode(about), extra={"User-Agent": "music-player/1.0"})
+        except urllib.error.HTTPError as error:
+            if error.code == 404:
+                return None
+            raise
+
+    def lines(self, text):
+        """[[milliseconds, words], ...] from lines like "[01:02.50] words"."""
+        found = []
+        for line in text.splitlines()[:1000]:
+            stamps = self.STAMP.findall(line)
+            words = re.sub(r"<[\d:.]+>", "", self.STAMP.sub("", line)).strip()[:300]
+            found += [[int((int(m) * 60 + float(s.replace(":", "."))) * 1000), words] for m, s in stamps]
+        return sorted(found, key=lambda one: one[0])
+
+    def find(self, service, state):
+        length = round((state.get("length") or 0) / 1000)
+        for title, artist in self.names(service, state):
+            key = COVERS.key(title, artist)
+            if not all(key) or key[0] in ("advertisement", "spotify"):
+                continue
+            with self.lock:
+                known = self.known.get((key, length))
+            if known is None:
+                known = self.look(COVERS.EXTRA.sub("", title), re.split(",|&", artist)[0].strip(), key, length)
+                with self.lock:
+                    if len(self.known) > 300:
+                        self.known.clear()
+                    self.known[key, length] = known
+            if known:
+                return known
+        return {}
+
+    def look(self, title, artist, key, length):
+        rows = []
+        if length:
+            rows = [self.ask("get", track_name=title, artist_name=artist, duration=length)]
+        far = lambda row: abs((row.get("duration") or 0) - length) if length else 0
+        fits = lambda row: row and COVERS.key(str(row.get("trackName")), str(row.get("artistName"))) == key
+        rows = [row for row in rows if fits(row)]
+        if not any(row.get("syncedLyrics") for row in rows):
+            rows += [row for row in self.ask("search", track_name=title, artist_name=artist) or [] if fits(row)]
+        rows.sort(key=far)
+        for row in rows:  # the timing only fits a recording of the same length
+            lines = self.lines(row["syncedLyrics"]) if length and far(row) <= 3 and row.get("syncedLyrics") else []
+            if lines:
+                return {"lines": lines, "timed": True}
+        for row in rows:
+            text = row.get("plainLyrics") or self.STAMP.sub("", row.get("syncedLyrics") or "")
+            if text.strip():
+                return {"lines": [[0, line.strip()[:300]] for line in text.strip().splitlines()[:1000]], "timed": False}
+        return {"instrumental": True} if any(row.get("instrumental") for row in rows) else {}
+
+
+LYRICS = Lyrics()
 SXM_PICTURES = "https://imgsrv-sxm-prod-device.streaming.siriusxm.com/"
 
 
@@ -2066,6 +2146,14 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 return self.reply(200, {})
             if path == "/library":
                 return self.reply(200, apple(data["what"], str(data.get("id", "")), int(data.get("offset", 0))))
+            if path == "/lyrics":
+                state = WEBPLAYERS.states.get(data["service"]) or {}
+                try:
+                    found = LYRICS.find(data["service"], state)
+                except (OSError, ValueError, KeyError, TypeError) as error:
+                    log("lyrics:", error)
+                    raise RuntimeError("LRCLIB did not answer.") from None
+                return self.reply(200, {"title": state.get("title", ""), "artist": state.get("artist", ""), **found})
             if path == "/cover":
                 state = {} if data["service"] == "applemusic" else WEBPLAYERS.states.get(data["service"]) or {}
                 art = large_cover(data["service"], state) if state else ""

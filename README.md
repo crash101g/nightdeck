@@ -30,6 +30,8 @@ SiriusXM channels too. Free and open source, for Linux.
 **Play it**
 - **One player.** The same controls for every service, and it always says where a song is playing from.
 - **A big player for late evenings**, with large album art and slowly floating lights.
+- **Lyrics that follow the music.** Press Lyrics in the big player, whichever service the song comes from. The line being sung
+  lights up. They come from [LRCLIB](https://lrclib.net), a free public library, so rare songs and remixes may have none.
 - **Smooth transitions.** Apple Music songs can blend into each other. You switch it on in the queue.
 - **One window.** Each service's own site opens inside Nightdeck, with Back, Top, Home and Reload where you need them. A
   normal browser window opens only when you sign in.
@@ -38,7 +40,9 @@ SiriusXM channels too. Free and open source, for Linux.
 
 <img src="docs/queue.webp" alt="Dragging a song to a new place in a queue with songs from four services">
 
-*The songs and artists in these pictures are made up.*
+<img src="docs/lyrics.webp" alt="The big player with lyrics beside the album art. The line being sung is lit">
+
+*The songs, artists and lyrics in these pictures are made up.*
 
 ## Where things stand
 
@@ -90,7 +94,8 @@ may show the browser's icon instead.
 - There is no Nightdeck account, no analytics and no server of ours.
 - What does go out: a search in **All** is sent to every service you set up, except SiriusXM: its public channel guide is
   downloaded and searched on your computer. For songs without a large cover, the title and
-  artist are looked up in Apple's public search.
+  artist are looked up in Apple's public search. While Lyrics is on in the big player, LRCLIB gets the title, artist and
+  usually the length of each song. It is off until you press it.
 - Your queue, saved queues and list of played songs are plain files on this computer.
 
 ## How it works
