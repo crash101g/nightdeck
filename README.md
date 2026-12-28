@@ -45,7 +45,7 @@ window too. Free and open source, for Linux.
 | Apple Music | Yes | Yes | Works |
 | Spotify | Yes | Yes | Works |
 | YouTube Music | Yes | Yes | Works, also without an account |
-| SoundCloud | Yes | Yes | Not tested yet with an account |
+| SoundCloud | Yes | Yes | Works, tested with an account |
 | Amazon Music | Yes | Not yet | Works; some plans shuffle instead of playing the song you pick |
 | SiriusXM | Yes | Not yet | Works |
 
