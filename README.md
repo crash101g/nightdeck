@@ -23,7 +23,8 @@ SiriusXM channels too. Free and open source, for Linux.
 **Line it up**
 - **One queue for everything.** A Spotify song, then one from Apple Music, then one from YouTube Music.
 - **Drag and drop.** Put songs in any order, send one to the top, sort or shuffle the rest, and undo it.
-- **Choose the source.** Add takes the first service that has the song, starting with Apple Music. A menu picks another.
+- **Choose the source.** Every service that has a song gets its own button: play or stop it there, or press **+** to queue
+  that version without playing it.
 - **It remembers.** Your queue is still there next time, and you can save queues under a name.
 
 **Play it**
@@ -33,7 +34,7 @@ SiriusXM channels too. Free and open source, for Linux.
 - **One window.** Each service's own site opens inside Nightdeck, with Back, Top, Home and Reload where you need them. A
   normal browser window opens only when you sign in.
 
-<img src="docs/search.webp" alt="One search with results from four services, and buttons to sort them">
+<img src="docs/search.webp" alt="One search with results from five services. Each service that has a song has a button to play it and one to queue it">
 
 <img src="docs/queue.webp" alt="Dragging a song to a new place in a queue with songs from four services">
 

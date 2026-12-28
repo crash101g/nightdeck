@@ -169,12 +169,8 @@ body.floatonly #club .wash{animation:float 24s ease-in-out infinite alternate}bo
 .sorts{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:0 0 12px;padding:0 10px}.sorts span{color:var(--dim);font-size:14px;margin-right:auto}
 .sorts .chip{padding:7px 13px}.sorts .chip[aria-pressed=true]{background:#fff;color:#0b0713;font-weight:700}
 @media (max-width:760px){.hits:has(.from) .hit{grid-template-columns:minmax(0,1fr) auto}}
-#menu{position:fixed;z-index:60;min-width:230px;max-width:320px;padding:8px;border-radius:16px;background:#251a35;border:1px solid #ffffff2e;box-shadow:0 16px 50px #000a}#menu[hidden]{display:none}
-#menu p{margin:4px 12px 8px;color:var(--dim);font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#menu button{display:flex;align-items:center;gap:11px;width:100%;min-height:44px;padding:8px 12px;border-radius:10px;font-weight:600;text-align:left}#menu button:hover,#menu button:focus-visible{background:#ffffff24}
-#menu i{width:10px;height:10px;border-radius:50%;background:var(--c)}#menu span{margin-left:auto;color:#8fe3a8;font-size:13px}
 /* room for the labels of all four services, so that rows don't move when a later one joins */
-@media (min-width:761px){.from.all{min-height:74px;align-content:center}}
+@media (min-width:761px){.from.all{min-height:78px;align-content:center}}
 .hits.up .hit,.hits.up:has(.from) .hit{grid-template-columns:30px minmax(0,1fr) auto 140px;border-radius:10px}.up .song{user-select:none}.up img{-webkit-user-drag:none}
 .grip{width:30px;height:46px;border-radius:8px;color:var(--dim);font-size:20px;cursor:grab;touch-action:none}.grip:hover{background:#ffffff1c;color:#fff}
 .dragging,.dragging *{cursor:grabbing!important}.dragging .hit{transition:transform .14s}.dragging .held{transition:none;position:relative;z-index:5;background:#33244a;box-shadow:0 10px 34px #000a}
@@ -183,5 +179,14 @@ body.floatonly #club .wash{animation:float 24s ease-in-out infinite alternate}bo
 @media (max-width:760px){.hits.up .hit,.hits.up:has(.from) .hit{grid-template-columns:30px minmax(0,1fr) auto}.up .from{padding-left:40px}}
 .up .adds{grid-column:4}@media (max-width:760px){.up .adds{grid-column:3;grid-row:1}}
 /* five services in two lines, or in three when there is less room */
-@media (min-width:1181px){.from.all{width:384px}}@media (min-width:761px) and (max-width:1180px){.from.all{min-height:112px}}
+@media (min-width:1181px){.from.all{width:490px}}@media (min-width:761px) and (max-width:1180px){.from.all{width:356px;min-height:116px}}
 .hit.radio{grid-template-columns:minmax(0,1fr)}
+/* a service that has the song: play or stop on the left, the queue on the right */
+.hits .hit:has(.from.all){grid-template-columns:minmax(0,1fr) auto}
+.src{display:inline-flex;font-weight:600;border-radius:16px;background:#ffffff14;font-size:13px;white-space:nowrap}
+.src .go,.src .put{height:32px;color:var(--text,#eee);display:flex;align-items:center}
+.src .go{gap:6px;padding:0 9px 0 10px;border-radius:16px 0 0 16px}.src .go svg{display:block;width:15px;height:15px;color:var(--c);fill:currentColor}
+.src .put{width:34px;justify-content:center;font-size:18px;border-radius:0 16px 16px 0;border-left:1px solid #ffffff24}
+.src button:hover{background:#ffffff2c}.src .put.in{color:#8fe3a8;font-size:15px;font-weight:700}
+.src.on .go,.src.on .go:hover{background:var(--c);color:#0b0713}.src.on .go svg{color:#0b0713}
+.how{margin:0 0 10px;padding:0 10px;color:var(--dim);font-size:14px}.how b{color:#fff;margin-left:4px}

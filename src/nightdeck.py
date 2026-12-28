@@ -32,7 +32,7 @@ from gi.repository import Gio, GLib
 HERE = os.path.dirname(os.path.realpath(__file__))
 MARK = str(os.stat(__file__).st_mtime_ns)  # tells an updated Nightdeck from the one that is still running
 
-VERSION = "1.8.0-test37"
+VERSION = "1.8.0-test40"
 NAME = "nightdeck-one-window"  # its own folders, so the installed Nightdeck and its sign-ins are left alone
 DATA = os.path.join(os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share"), NAME)
 RUNTIME = os.path.join(os.environ.get("XDG_RUNTIME_DIR") or DATA, NAME)
@@ -1288,6 +1288,24 @@ def apple(what, key="", offset=0):
 # ------------------------------------------------------------------ the queue: songs from any service, one after another
 # For each service: what a song's id looks like, its page, how to start it, and what its player is doing now.
 WAIT = "const until=async(f,s=20)=>{for(let i=0;i<s*5;i++){const x=f();if(x)return x;await new Promise(r=>setTimeout(r,200))}throw Error('The player did not load.')};"
+# Whoever is signed in gets another page for a song than whoever is not: a newer one, inside a frame. The search page is the
+# same for both, so a song is started there, by its own address. The page of the song is what is tried if that fails.
+SOUNDCLOUD_BUTTON = """const frame=()=>[...document.querySelectorAll('iframe')].find(f=>{try{return f.clientHeight>200&&f.contentWindow.location.pathname.endsWith(id)}catch{return false}});
+  const button=()=>{for(const a of document.querySelectorAll('#content a[href]'))if(a.pathname===id){const b=a.closest('.sound,.searchItem,li')?.querySelector('.sc-button-play');if(b)return b}
+    if(location.pathname!==id)return null;const old=document.querySelector('.fullHero .sc-button-play');if(old)return old;
+    for(let e=frame()?.contentDocument.querySelector('h1');e;e=e.parentElement){const b=e.querySelector('button[aria-label^="Play"],button[aria-label^="Pause"]');if(b)return b}return null};"""
+# The button is there before the page listens to it. Pressed too early it does nothing, or asks for a sign-in. So this waits,
+# presses, and tells what came of it: "" when the song plays. Deck.insist tries again.
+SOUNDCLOUD_PLAY = "async(id,title,again=false,press=true)=>{" + SOUNDCLOUD_BUTTON + """
+  const nap=t=>new Promise(r=>setTimeout(r,t)),badge=()=>document.querySelector('.playbackSoundBadge__titleLink');
+  const plays=()=>{const b=button();return!!b&&(b.classList.contains('sc-button-pause')||/^Pause/.test(b.ariaLabel||''))||badge()?.pathname===id&&!!document.querySelector('.playControl.playing')};
+  const asks=()=>!!document.querySelector('.auth-modal')?.checkVisibility();
+  for(let i=0;!button();i++){if(i>50)return'missing';if(i>20&&i%5===0)scrollTo(0,document.body.scrollHeight);await nap(200)}
+  if(press){if(plays())return'';await nap(again?1500:800);
+    if(asks()){document.querySelector('.auth-modal').click();document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',keyCode:27,bubbles:true}));await nap(500)}
+    if(!plays())button()?.click()}
+  for(let i=0,on=0;i<20;i++){await nap(200);on=plays()?on+1:0;if(on>2)return'';if(asks()&&i>4)break}
+  return asks()?'asks':'nothing'}"""
 PLAY = {
     "applemusic": (r"\d{1,20}|i\.[A-Za-z0-9]{1,60}", "https://music.apple.com/us/", "async id=>{" + WAIT + """
         const m=await until(()=>window.MusicKit?.getInstance?.());try{m.autoplayEnabled=false}catch{}
@@ -1309,9 +1327,7 @@ PLAY = {
     "ytmusic": (r"[\w-]{11}", "https://music.youtube.com/watch?v={id}", None,
         """()=>{const p=document.querySelector('#movie_player'),v=document.querySelector('video');if(!p?.getVideoData||!v)return null;
         const ad=p.classList.contains('ad-showing');return{id:p.getVideoData()?.video_id||'',ad,on:!v.paused,ended:!ad&&v.ended,pos:v.currentTime||0,dur:v.duration||0}}"""),
-    "soundcloud": (r"/[\w-]+/[\w-]+", "https://soundcloud.com{id}", "async id=>{" + WAIT + """
-        const b=await until(()=>location.pathname===id&&document.querySelector('.fullHero .sc-button-play,.soundTitle .sc-button-play,.sc-button-play'));
-        if(!b.classList.contains('sc-button-pause'))b.click();return''}""",
+    "soundcloud": (r"/[\w-]+/[\w-]+", "https://soundcloud.com/search/sounds?q={find}", SOUNDCLOUD_PLAY,
         """()=>{const a=document.querySelector('.playbackSoundBadge__titleLink'),t=document.querySelector('.playbackTimeline__progressWrapper');if(!a)return null;
         return{id:new URL(a.href).pathname,on:!!document.querySelector('.playControl.playing'),ended:false,pos:+t?.getAttribute('aria-valuenow')||0,dur:+t?.getAttribute('aria-valuemax')||0}}"""),
     # The newer version of its site starts the song by itself; on the older one its play button is pressed. See Deck.heard.
@@ -1438,12 +1454,14 @@ class Deck:
             log("the last queue could not be read:", error)
         self.lock, self.wake, self.last, self.since = threading.RLock(), threading.Event(), None, 0
         self.held = False  # the window is gone: nothing new is started
+        self.over = False  # the list was played to its end
+        self.due = False  # play goes on with the song at self.at, which was added or stopped before it was heard
         self.lined, self.gap = None, 0  # the song waiting in Apple's player, to follow by itself; when the last one ended
         threading.Thread(target=self.run, daemon=True).start()
 
     def public(self):
         with self.lock:
-            return {"items": list(self.items), "at": self.at, "state": self.state, "smooth": SETTINGS.values["smooth"]}
+            return {"items": list(self.items), "at": self.at, "state": self.state, "due": self.due, "smooth": SETTINGS.values["smooth"]}
 
     def tell(self, note=""):
         with self.lock:
@@ -1461,6 +1479,7 @@ class Deck:
             if not 0 <= at < len(self.items):
                 return
             self.at, self.state, self.begin = at, "loading", True
+            self.over = self.due = False
         self.wake.set()
         self.tell()
 
@@ -1480,15 +1499,14 @@ class Deck:
             self.start(0)
 
     def add(self, one):
-        """After the song that is on and what was added before, ahead of the rest of a list."""
+        """After the song that is on and what was added before, ahead of the rest of a list. It never starts by itself."""
         with self.lock:
-            idle = self.state == "idle" and not any(s.get("status") == "Playing" for s in WEBPLAYERS.states.values())
             at = max(0, self.at + (self.state != "idle" or 0 <= self.at < len(self.items)))
             while at < len(self.items) and self.items[at].get("mine"):
                 at += 1
             self.items.insert(at, {**checked(one), "mine": True})
-            if idle and at == len(self.items) - 1:  # with others still waiting it only joins them
-                self.start(at)
+            if self.over or self.at < 0:  # nothing else is waiting, so it is what play starts with
+                self.at, self.over, self.due = at, False, True
         self.tell()
 
     def arrange(self, was, order):
@@ -1503,16 +1521,39 @@ class Deck:
 
     def remove(self, at):
         with self.lock:
-            if 0 <= at < len(self.items) and at != self.at:
+            if 0 <= at < len(self.items) and (at != self.at or self.state == "idle"):
                 self.items.pop(at)
                 self.at -= at < self.at
+                if self.at >= len(self.items):  # it was the last one, and nothing is left to go on with
+                    self.at, self.over, self.due = len(self.items) - 1, bool(self.items), False
         self.tell()
 
     def clear(self):
         """Forget the list. The song that is on plays to its end."""
         with self.lock:
             self.items, self.at, self.state, self.begin = [], -1, "idle", False
+            self.over = self.due = False
         self.tell()
+
+    def halt(self):
+        """Stop a song that is still being opened. Its page may start it later all the same, and is then paused."""
+        with self.lock:
+            if self.state != "loading":
+                return
+            self.state, self.begin, self.due = "idle", False, True
+            service = self.items[self.at]["service"]
+        self.tell()
+
+        def quiet():
+            end = time.monotonic() + 60
+            while time.monotonic() < end and self.state == "idle":
+                if (WEBPLAYERS.read(service) or {}).get("status") == "Playing":
+                    try:
+                        return WEBPLAYERS.command(service, "pause")
+                    except RuntimeError:
+                        pass
+                time.sleep(0.1)
+        threading.Thread(target=quiet, daemon=True).start()
 
     def step(self, by):
         with self.lock:
@@ -1522,7 +1563,7 @@ class Deck:
         with self.lock:
             if self.at + 1 < len(self.items):
                 return self.start(self.at + 1)
-            self.state = "idle"
+            self.state, self.over = "idle", True
         self.tell()
 
     def run(self):
@@ -1551,19 +1592,19 @@ class Deck:
 
     def stop(self, one, note):
         with self.lock:
-            if self.begin or not (0 <= self.at < len(self.items)) or self.items[self.at] is not one:
-                return  # something else was chosen meanwhile
+            if self.begin or self.state == "idle" or not (0 <= self.at < len(self.items)) or self.items[self.at] is not one:
+                return  # something else was chosen meanwhile, or it was stopped
             self.state = "idle"
         self.tell(note)
 
     def launch(self, one):
         service, key = one["service"], one["id"]
         _, page, script, _ = PLAY[service]
-        url = page.replace("{id}", key)
+        url = page.replace("{id}", key).replace("{find}", urllib.parse.quote(f"{one['title']} {one['artist']}"[:150], safe=""))
         WEBPLAYERS.pause_all(but=service)
         self.last, self.since, self.lined = None, time.monotonic(), None
         control, new = WEBPLAYERS.control(service, url)
-        if not new and ("{id}" in page or not control.run("a=>location.href.startsWith(a)", WEB[service][1])):
+        if not new and ("{" in page or not control.run("a=>location.href.startsWith(a)", WEB[service][1])):
             control.go(url)
         if script:
             for again in (True, False):
@@ -1574,8 +1615,42 @@ class Deck:
                     if not again or not re.search("context|navigat|did not load", str(error), re.I):
                         raise
                     time.sleep(1)
+            if service == "soundcloud" and note:
+                self.insist(control, one, note)
             if note == "preview":
                 self.tell("Apple Music plays short previews until you sign in under Accounts.")
+
+    def insist(self, control, one, note):
+        """SoundCloud didn't start: press once more, then like a hand does, with the mouse, and then on the song's own page."""
+        script, key = PLAY["soundcloud"][2], one["id"]
+        for way in ("again", "hand", "page", "again", "hand"):
+            log("soundcloud: the song did not start:", note)
+            with self.lock:
+                if self.begin or self.state == "idle":
+                    return  # another song was chosen, or it was stopped
+            if note == "missing" and way != "page":  # nothing there to press
+                continue
+            at = way == "hand" and control.run("id=>{" + SOUNDCLOUD_BUTTON + """const b=button();if(!b)return null;b.scrollIntoView({block:'center'});
+                const r=b.getBoundingClientRect(),x=r.x+r.width/2,y=r.y+r.height/2,f=b.ownerDocument!==document&&frame().getBoundingClientRect();
+                return b.contains(b.ownerDocument.elementFromPoint(x,y))?[x+(f?f.x:0),y+(f?f.y:0)]:null}""", key)
+            if at:
+                spot = {"x": at[0], "y": at[1], "held": True}
+                control.touch([{**spot, "do": "move", "held": False}, {**spot, "do": "down"}, {**spot, "do": "up"}])
+            if way == "page":
+                control.go(f"https://soundcloud.com{key}")
+            for once_more in (True, False):
+                try:
+                    note = control.run(script, key, one["title"], True, not at, wait=30)
+                    break
+                except RuntimeError as error:  # the page was still changing over
+                    if not once_more or not re.search("context|navigat", str(error), re.I):
+                        raise
+                    time.sleep(1)
+            if not note:
+                return
+        log("soundcloud: the song did not start:", note)
+        raise RuntimeError({"asks": "It asks you to sign in. Do that again under Accounts.",
+                            "missing": "Its page did not show that song."}.get(note, "Its Play button did nothing."))
 
     def heard(self, one):
         """What a service plays, from its media controls: the song is known by its title and first artist."""
@@ -1599,7 +1674,7 @@ class Deck:
         script = PLAY[one["service"]][3]
         now = control.run(script, wait=5) if script else self.heard(one)
         with self.lock:
-            if self.begin or not (0 <= self.at < len(self.items)) or self.items[self.at] is not one:
+            if self.begin or self.state == "idle" or not (0 <= self.at < len(self.items)) or self.items[self.at] is not one:
                 return
         if not now or now.get("ad"):
             self.since = time.monotonic() if now else self.since
@@ -2013,6 +2088,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 elif action == "smooth":
                     SETTINGS.set(bool(data["on"]))
                     DECK.tell()
+                elif action == "halt":
+                    DECK.halt()
                 elif action == "clear":
                     DECK.clear()
                 return self.reply(200, {})

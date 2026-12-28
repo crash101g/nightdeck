@@ -36,7 +36,7 @@ const coverKey=w=>[w.service,w.title,w.artist,w.album].join('|');
 // Ask once per song. Nightdeck looks up the song that is playing by itself; the page only says which service.
 function findCover(){const w=S.web[S.active];if(!w||BY[S.active].inside||w.status!=='Playing'||!w.title||!w.artist)return;const k=coverKey(w);if(k in S.covers)return;S.covers[k]='';
   post('/cover',{service:S.active}).then(d=>{if(d.title!==w.title||d.artist!==(w.artist||''))delete S.covers[k];else if(d.art){S.covers[k]=d.art;paint()}}).catch(()=>{})}
-function playing(){const w=S.web[S.active];if(!w||(!w.title&&w.status==='Stopped'))return null;
+function playing(){const w=S.web[S.active];if(!w||(!w.title&&w.status==='Stopped')||S.q.due&&w.status!=='Playing')return null;  // due: play goes on with the queue
   const q=S.q.state==='on'&&S.q.items[S.q.at];
   return{from:S.active,large:BY[S.active].inside?(q&&q.service===S.active?q.art:''):S.covers[coverKey(w)]||'',title:w.title||BY[S.active].name,sub:[w.artist,w.album].filter(Boolean).join(' · '),art:w.cover,on:w.status==='Playing',
     dur:w.length||0,pos:Math.min(w.length||1e12,(w.position||0)+(w.status==='Playing'?performance.now()-w.at:0)),next:w.can_next||!!queued(1),prev:w.can_previous||!!queued(-1),seek:w.can_seek&&w.length>0}}
@@ -128,22 +128,19 @@ const best=r=>r.versions.find(v=>ready(v.service))||r.versions[0];
 const pickFrom=(rows,i,v)=>{const from=Math.max(0,i-20);return queue('play',{items:rows.slice(from,from+200).map((r,n)=>n+from===i&&v?v:best(r)),at:i-from})};
 function songRow(v,on,play,...more){return h('li',{class:'hit'},h('button',{type:'button',class:'song'+(on?' on':''),onclick:play},cover(v.art,v.title),h('span',{class:'n'},h('b',{},v.title),h('span',{},v.artist)),h('span',{class:'al'},v.album),h('time',{},v.length?fmt(v.length):'')),...more)}
 const chip=(v,f,on)=>h(f?'button':'span',{type:f?'button':null,class:'chip'+(on?' on':''),style:{'--c':BY[v.service].c},title:on?`Playing on ${BY[v.service].name}`:f?`Play on ${BY[v.service].name}`:null,onclick:f},h('i'),(on?'▶ ':'')+BY[v.service].name);
-const addSong=v=>queue('add',{item:v}).then(d=>d&&toast(`Added “${v.title}” from ${BY[v.service].name}. See it in the Queue tab.`));
-const coming=()=>new Set(S.q.items.filter((v,i)=>v.mine&&i>S.q.at).map(v=>v.service+v.id));  // added, and still to be played
-// The menu that asks which service to add a song from. It is outside the list, so new results don't close it.
-const menu=h('div',{id:'menu',role:'menu',hidden:true}),shut=()=>{menu.hidden=true};document.body.append(menu);
-function choose(r,from){const in_=coming(),back=()=>{shut();document.contains(from)&&from.focus()};
-  menu.replaceChildren(h('p',{},`Add “${best(r).title}” from`),...r.versions.map(v=>h('button',{type:'button',role:'menuitem',style:{'--c':BY[v.service].c},onclick:()=>{back();addSong(v)}},h('i'),BY[v.service].name,in_.has(v.service+v.id)&&h('span',{},'✓ Added'))));
-  menu.onkeydown=e=>{const all=[...menu.querySelectorAll('button')],at=all.indexOf(document.activeElement),to={ArrowDown:at+1,ArrowUp:at-1}[e.key];if(e.key!=='Enter'&&e.key!==' '&&e.key!=='Tab'){e.preventDefault();e.stopPropagation()}if(e.key==='Escape')back();else if(e.key==='Tab')shut();else if(to!=null)all.at(to%all.length).focus()};
-  menu.hidden=false;const b=from.getBoundingClientRect(),m=menu.getBoundingClientRect();
-  menu.style.left=Math.max(8,b.right-m.width)+'px';menu.style.top=(b.bottom+6+m.height<innerHeight-8?b.bottom+6:Math.max(8,b.top-6-m.height))+'px';menu.querySelector('button').focus({focusVisible:false})}
-addEventListener('pointerdown',e=>{if(!menu.hidden&&!menu.contains(e.target)&&!e.target.closest?.('.from-which'))shut()},true);addEventListener('resize',shut);
+const addSong=v=>queue('add',{item:v}).then(d=>d&&toast(`Added “${v.title}” from ${BY[v.service].name} to the queue.${playing()?.on||S.q.state!=='idle'?'':' Press play at the bottom to hear it.'}`));
+const isDue=(v,i)=>v.mine&&(i>S.q.at||S.q.due&&i===S.q.at),coming=()=>new Set(S.q.items.filter(isDue).map(v=>v.service+v.id));  // added, and still to be played
+const dropSong=v=>{const at=S.q.items.findIndex((x,i)=>isDue(x,i)&&x.service===v.service&&x.id===v.id);if(at>=0)queue('remove',{at}).then(d=>d&&toast(`Took “${v.title}” out of the queue.`))};
+// One service that has the song: play or stop it there, and put it in the queue. The second click of a double click is ignored.
+function source(v,play,in_){const now=S.q.state!=='idle'&&S.q.items[S.q.at],mine=now&&now.service===v.service&&now.id===v.id,opening=mine&&S.q.state==='loading',here=mine&&!opening&&S.active===v.service,on=opening||here&&S.web[v.service]?.status==='Playing',
+    name=BY[v.service].name,say=on?`Stop playing on ${name}`:here?`Go on playing on ${name}`:`Play on ${name}`,added=in_.has(v.service+v.id),put_=added?`In the queue from ${name}. Press to take it out`:`Add to the queue from ${name}, without playing it`;
+  const p=h('button',{type:'button',class:'go','data-k':v.service+v.id+'>',title:say,'aria-label':`${say}: ${v.title}`,onclick:e=>{if(e.detail>1)return;opening?queue('halt'):on?command('pause'):here?command('toggle'):play()}},h('i'),name);p.firstChild.innerHTML=on?ICON.pause:ICON.play;
+  return h('span',{class:'src'+(mine?' on':''),style:{'--c':BY[v.service].c}},p,h('button',{type:'button',class:'put'+(added?' in':''),'data-k':v.service+v.id+'+',title:put_,'aria-label':`${put_}: ${v.title}`,onclick:e=>{if(e.detail>1)return;added?dropSong(v):addSong(v)}},added?'✓':'+'))}
 function songs(rows,top=rows.length,mixed=false,from=0){const now=S.q.state!=='idle'&&S.q.items[S.q.at],in_=coming();
   return h('ul',{class:'hits'},...rows.slice(from,top).map((r,n)=>{const i=from+n,v=best(r),on=now&&r.versions.some(x=>x.service===now.service&&x.id===now.id);
     return songRow(v,on,()=>pickFrom(rows,i),
-      mixed&&h('span',{class:'from all'},...r.versions.map(x=>chip(x,()=>pickFrom(rows,i,x),now&&x.service===now.service&&x.id===now.id))),
-      h('span',{class:'adds'},r.versions.some(x=>in_.has(x.service+x.id))?h('span',{class:'added'},'✓ Added'):h('button',{type:'button',class:'text add',title:`Add the one from ${BY[v.service].name} to the queue`,onclick:()=>addSong(v)},'Add'),
-        mixed&&r.versions.length>1&&h('button',{type:'button',class:'text add from-which',title:'Choose which service to add it from','aria-label':'Choose which service to add it from','aria-haspopup':'menu',onclick:e=>menu.hidden?choose(r,e.currentTarget):shut()},'▾')))}))}
+      mixed&&h('span',{class:'from all'},...r.versions.map(x=>source(x,()=>pickFrom(rows,i,x),in_))),
+      !mixed&&h('span',{class:'adds'},r.versions.some(x=>in_.has(x.service+x.id))?h('span',{class:'added'},'✓ Added'):h('button',{type:'button',class:'text add',title:`Add the one from ${BY[v.service].name} to the queue`,onclick:()=>addSong(v)},'Add')))}))}
 // Sorting. Songs that lack what is sorted by come last, and equal ones stay in the order they were found.
 const SORTS={'':'Best match',date:'Newest',title:'Title',artist:'Artist',album:'Album',length:'Longest'},AZ=new Intl.Collator(undefined,{numeric:true,sensitivity:'base',ignorePunctuation:true});
 const sorted=(rows,by)=>{if(!by)return rows;const get=r=>best(r)[by]||r.versions.find(v=>v[by])?.[by]||'',down=by==='date'||by==='length';
@@ -245,10 +242,10 @@ addEventListener('keydown',e=>{if(e.key==='Escape'&&drag?.on){e.stopPropagation(
 function queuePage(){const mixed=new Set(S.q.items.map(v=>v.service)).size>1,typing=document.activeElement?.id==='qname'?document.activeElement.selectionStart:null,fresh=K.name!=null&&!$('#qname');
   $('#tools').replaceChildren(...(waiting()?[btn('Continue',goOn,true)]:[]),...(S.q.items.length&&K.name==null?[btn('Save this queue',()=>{K.name='';show()})]:[]),btn(`Smooth transitions: ${S.q.smooth?'on':'off'}`,()=>queue('smooth',{on:!S.q.smooth})),S.q.items.length?btn('Clear the queue',()=>queue('clear')):'');
   const line=(v,i)=>{const n=i-S.q.at-1,li=songRow(v,i===S.q.at,()=>queue('jump',{at:i}),(mixed||v.mine)&&h('span',{class:'from'},v.mine&&n>=0&&h('span',{class:'own'},'Added by you'),chip(v,null,i===S.q.at&&S.q.state==='on')),
-      h('span',{class:'adds'},n>0&&h('button',{type:'button',class:'text add from-which',title:'Play this one next','aria-label':`Play “${v.title}” next`,onclick:()=>move(n,0)},'⤒'),i!==S.q.at&&h('button',{type:'button',class:'text add',onclick:()=>queue('remove',{at:i})},'Remove')));
+      h('span',{class:'adds'},n>0&&h('button',{type:'button',class:'text add from-which',title:'Play this one next','aria-label':`Play “${v.title}” next`,onclick:()=>move(n,0)},'⤒'),(i!==S.q.at||S.q.state==='idle')&&h('button',{type:'button',class:'text add',onclick:()=>queue('remove',{at:i})},'Remove')));
     if(n>=0)li.prepend(grip(v,n));return li};
   const up=S.q.items.slice(S.q.at+1),part=(name,rows,cls,bar)=>rows.length&&h('div',{class:'shelf'},h('h3',{},name),bar,h('ul',{class:'hits'+cls},...rows)),top=$('#view').scrollTop,held=[...document.querySelectorAll('.grip')].indexOf(document.activeElement);
-  const parts=[part(S.q.state==='idle'?'Stopped at':'Now playing',S.q.items[S.q.at]?[line(S.q.items[S.q.at],S.q.at)]:[],''),
+  const parts=[part(S.q.due?'Ready to play':S.q.state==='idle'?'Stopped at':'Now playing',S.q.items[S.q.at]?[line(S.q.items[S.q.at],S.q.at)]:[],''),
     part('Up next',up.map((v,n)=>line(v,S.q.at+1+n)),' up',up.length>1&&orderBar(up)),part('Earlier in the list',S.q.items.slice(0,Math.max(0,S.q.at)).map(line),'')];
   put(S.q.items.length&&saveForm(),
     ...(S.q.items.length?parts:[h('p',{class:'note'},'Nothing in the queue. Play a song from a search and the rest of the list follows it, or press Add on the songs you want.')]),
@@ -287,15 +284,15 @@ const tune=c=>tryIt(async()=>{pick('siriusxm');toast(`Opening ${c.name} in Siriu
 function radioPage(){const d=A.radio;put(d.rows.length?h('ul',{class:'hits'},...d.rows.map(c=>h('li',{class:'hit radio'},h('button',{type:'button',class:'song',onclick:()=>tune(c)},cover(c.art,c.name),h('span',{class:'n'},h('b',{},c.name),h('span',{},c.about)),h('span',{class:'al'},c.plays&&`Plays ${c.plays}`),h('time',{},`Ch ${c.number}`)))))
   :h('p',{class:'note',role:d.error?'alert':'status'},d.busy?'Looking through SiriusXM’s channels…':d.error||`No SiriusXM channel goes with “${A.text}”. Try an artist or a kind of music.`),
   d.rows.length&&h('p',{class:'fine'},'A channel opens in SiriusXM, here in Nightdeck.'))}
-function everywhere(){const v=$('#view'),names=l=>l.map(x=>BY[x].name).join(', '),not=SEEK.filter(x=>!ready(x)),at=v.scrollTop;
+function everywhere(){const v=$('#view'),names=l=>l.map(x=>BY[x].name).join(', '),not=SEEK.filter(x=>!ready(x)),at=v.scrollTop,held=document.activeElement?.dataset?.k;
   $('#where').textContent=A.text&&A.at!==1?`“${A.text}”`:'All';
   $('#tabs').replaceChildren(...[['Search results',0],[`Queue${S.q.items.length?` (${S.q.items.length})`:''}`,1],...(A.radio?[[`SiriusXM channels${A.radio.rows.length?` (${A.radio.rows.length})`:''}`,2]]:[])].map(([n,i])=>h('button',{type:'button',role:'tab','aria-selected':String(A.at===i),onclick:()=>{A.at=i;show();v.scrollTop=0}},n)));
   if(A.at===1){queuePage();v.scrollTop=at;return}
   if(A.at===2&&A.radio){radioPage();v.scrollTop=at;return}
-  put(...[A.text?(A.rows.length?[sortBar(A.sort,`${A.rows.length} songs${A.busy.size?` so far. Still asking ${names([...A.busy])}…`:''}`,k=>{A.sort=k;A.shown=50}),songs(sorted(A.rows,A.sort),A.shown,true)]:!A.busy.size&&h('p',{class:'note'},SEEK.some(ready)?`Nothing found for “${A.text}”.`:'Set up a service first.')):h('p',{class:'note'},`Type a song or artist at the top. It searches ${names(SEEK.filter(ready))||'the services you set up'} at once.`)].flat(),
+  put(...[A.text?(A.rows.length?[sortBar(A.sort,`${A.rows.length} songs${A.busy.size?` so far. Still asking ${names([...A.busy])}…`:''}`,k=>{A.sort=k;A.shown=50}),h('p',{class:'how'},h('b',{},'▶'),' plays the song from that service. ',h('b',{},'❚❚'),' stops it. ',h('b',{},'+'),' adds it to the queue without playing it.'),songs(sorted(A.rows,A.sort),A.shown,true)]:!A.busy.size&&h('p',{class:'note'},SEEK.some(ready)?`Nothing found for “${A.text}”.`:'Set up a service first.')):h('p',{class:'note'},`Type a song or artist at the top. It searches ${names(SEEK.filter(ready))||'the services you set up'} at once.`)].flat(),
     A.busy.size&&!A.rows.length&&h('p',{class:'note',role:'status'},`Asking ${names([...A.busy])}…`),...A.failed.map(t=>h('p',{class:'fine',role:'alert'},t)),
     not.length&&h('p',{class:'fine'},'Not searched until set up: ',...not.flatMap((x,i)=>[i?', ':'',link(BY[x].name,()=>pick(x))])));
-  v.scrollTop=at}
+  v.scrollTop=at;if(held)document.querySelector(`[data-k="${CSS.escape(held)}"]`)?.focus({preventScroll:true})}
 
 function allMusic(){allPage();
   if(ready('applemusic')||S.past.length)$('#tools').prepend(btn('← Back',goBack,false,{title:'The page before this one (Alt+←)',disabled:!S.past.length}),btn('↑ Top',()=>{$('#view').scrollTop=0},false,{title:'Up to the start of the list'}),btn('Home',goHome,false,{title:'To the start of Apple Music'}),btn('Reload',reload,false,{title:'Get this page again'}))}
@@ -328,7 +325,7 @@ async function openLogin(id){delete G.error[id];try{know(await post('/web/open',
 async function webDone(id){G.ask=null;try{know(await post('/ready',{service:id}));toast(`${BY[id].name} is ready.`);if(BY[id].inside){S.lib={};S.open=[];S.past=[];S.tab='discover'}if(!G.tour)pick(id)}catch(e){G.error[id]=e.message}redraw();if(G.tour?.[0]===id){G.tour.shift();step()}}
 async function signOut(id){G.out=null;try{know(await post('/signout',{service:id}));if(BY[id].inside){S.lib={};S.open=[];S.past=[]}web({service:id,open:false});toast(`Signed out of ${BY[id].name}.`)}catch(e){G.error[id]=e.message}redraw()}
 function step(){const id=G.tour[0];if(id)return openLogin(id);G.tour=null;toast('All done. Pick a service at the top.');redraw()}
-$('#view').addEventListener('scroll',further,{passive:true});addEventListener('wheel',e=>{if(!menu.contains(e.target))shut()},{passive:true});
+$('#view').addEventListener('scroll',further,{passive:true});
 $('#find').addEventListener('submit',e=>{e.preventDefault();const text=$('#q').value.trim();S.home=false;if(S.all)return visit(text?'found':'discover',[],text);S.query=text;if(S.svc==='all'){if(S.query)searchAll(S.query);A.at=0;show();$('#view').scrollTop=0;return}show();if(S.query&&ready(S.svc))paneFind()});
 
 /* ---------- controls ---------- */
@@ -381,7 +378,7 @@ const ev=new EventSource('/events'),on=(n,f)=>ev.addEventListener(n,e=>f(JSON.pa
 function web(w){const id=w.service,was=S.web[id];
   if(!w.open){delete S.web[id];if(S.active===id)S.active=Object.keys(S.web)[0]||''}
   else{S.web[id]={...w,at:performance.now()};if(!S.active||w.status==='Playing'&&was?.status!=='Playing')S.active=id}
-  if(!!was!==!!w.open&&(S.home||S.svc===id))show();paint()}
+  if(!!was!==!!w.open&&(S.home||S.svc===id)||was?.status!==w.status&&S.svc==='all'&&!S.home&&A.at===0)show();paint()}
 on('queue',d=>{S.q=d;if(d.note)toast(d.note);if(d.state==='on')S.you=null;if(!S.home&&(S.all?S.tab!=='you':S.svc==='all'))show();paint()});
 on('hello',d=>{S.q=d.queue;K.list=d.saved_queues;asked=null;S.web={};S.active='';know(d);for(const w of d.web)web(w);if(!S.asked){S.asked=true;if(!SERVICES.some(s=>ready(s.id)))S.home=true}show();paint()});
 on('web',web);on('l',l=>{target=l});
