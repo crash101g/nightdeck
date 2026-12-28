@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Nightdeck</title>
-<meta name="description" content="Apple Music, Spotify, YouTube Music, SoundCloud, Amazon Music and SiriusXM in one window on your Linux PC. One search, one queue, one player. Free, open source and under development.">
+<meta name="description" content="Apple Music, Spotify, YouTube Music, SoundCloud, Amazon Music and SiriusXM in one window on your Linux PC. Search them all at once, drag songs from any of them into one queue, and press play. Free, open source and under development.">
 <meta property="og:title" content="Nightdeck: every music service you pay for, in one window">
-<meta property="og:description" content="One search, one queue and one player for six music services on Linux. Under development.">
+<meta property="og:description" content="Search them all at once. Drag songs from any of them into one queue. Press play. Free and open source for Linux, under development.">
 <meta property="og:image" content="https://crash101g.github.io/nightdeck/social.jpg">
 <meta property="og:url" content="https://crash101g.github.io/nightdeck/">
 <meta name="twitter:card" content="summary_large_image">
@@ -44,7 +44,7 @@ nav b{font:600 19px Unbounded,sans-serif;margin-right:auto}nav a{min-height:44px
 
 .pair{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,8fr);gap:clamp(28px,5vw,72px);align-items:center}
 .pair>div{display:grid;gap:18px}.pair p{color:var(--dim)}
-.flip>div{order:2}
+.flip{grid-template-columns:minmax(0,8fr) minmax(0,5fr)}.flip>div{order:2}
 .plum{background:var(--plum)}.ember{background:var(--ember)}
 .full{padding:0;background:#000}.full div{padding:44px max(5vw,18px) 60px;text-align:center}.full p{margin:12px auto 0;color:#e5dbef}
 
@@ -55,15 +55,16 @@ tbody th{font-weight:700}tbody th i{display:inline-block;width:11px;height:11px;
 .next{background:var(--amber);color:#1d1003}.next .lead{color:#4a2c08}
 .next ol{list-style:none;margin:40px 0 0;padding:0;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:36px 44px}
 .next li{grid-column:span 2;border-top:3px solid #1d1003;padding-top:16px}.next li:first-child{grid-column:span 6;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:20px 48px;align-items:center}
-.next li:first-child h3{font:600 clamp(22px,2.6vw,31px)/1.2 Unbounded,sans-serif;margin-bottom:12px}.next li:nth-child(5),.next li:nth-child(6){grid-column:span 3}
+.next li:first-child h3{font:600 clamp(22px,2.6vw,31px)/1.2 Unbounded,sans-serif;margin-bottom:12px}
 .next svg{width:210px;height:auto}
 
+.all{list-style:none;margin:40px 0 0;padding:0;columns:3;column-gap:48px}.all li{break-inside:avoid;padding:14px 0 16px;border-top:1px solid #ffffff24;color:var(--dim)}.all b{display:block;color:#fff;font-size:18px}
 .facts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:32px 48px;margin-top:36px}.facts p{color:var(--dim)}
 pre{margin:26px 0 0;padding:22px 24px;border-radius:14px;background:#000;overflow-x:auto;font:15px/1.8 ui-monospace,"DejaVu Sans Mono",monospace;color:#ffe3b3}
 footer{padding:36px max(5vw,18px) 48px;background:#000;color:var(--dim);font-size:15px}footer .in{display:grid;gap:14px}footer p{max-width:86ch}
 
-@media(max-width:860px){.pair{grid-template-columns:minmax(0,1fr)}.flip>div{order:0}.facts{grid-template-columns:minmax(0,1fr)}
- .next li,.next li:first-child,.next li:nth-child(n+5){grid-column:span 6}.orb{display:none}}
+@media(max-width:860px){.all{columns:1}.pair{grid-template-columns:minmax(0,1fr)}.flip>div{order:0}.facts{grid-template-columns:minmax(0,1fr)}
+ .next li,.next li:first-child{grid-column:span 6}.orb{display:none}}
 @media(max-width:600px){nav a{font-size:15px}nav b{flex-basis:100%}nav{gap:0 20px}.hero .shot{width:170%;max-width:none}.next li:first-child{grid-template-columns:minmax(0,1fr)}
  thead{display:none}tr{display:block;border-top:1px solid #ffffff24;padding:14px 0}tbody th,td{display:block;border:0;padding:2px 0}td::before{content:attr(data-l) ": ";color:#a898b8}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;scroll-behavior:auto!important}}
@@ -72,20 +73,20 @@ footer{padding:36px max(5vw,18px) 48px;background:#000;color:var(--dim);font-siz
 <body>
 <header class="band hero">
   <span class="orb" style="--c:#b56bff66;--t:17s;width:92px;height:92px;left:6%;top:30%"></span>
-  <span class="orb" style="--c:#ff6ac155;--t:22s;width:46px;height:46px;left:17%;top:17%"></span>
+  <span class="orb" style="--c:#ff6ac155;--t:22s;width:46px;height:46px;left:9%;top:14%"></span>
   <span class="orb" style="--c:#ffc76b88;--t:19s;width:30px;height:30px;left:11%;top:47%"></span>
   <span class="orb" style="--c:#ffb34766;--t:25s;width:112px;height:112px;right:5%;top:22%"></span>
   <span class="orb" style="--c:#fff1c466;--t:15s;width:34px;height:34px;right:18%;top:13%"></span>
   <span class="orb" style="--c:#ff8f5a77;--t:20s;width:58px;height:58px;right:13%;top:46%"></span>
   <div class="in">
-    <nav aria-label="Page"><b>Nightdeck</b><a href="#features">Features</a><a href="#status">What works</a><a href="#next">Coming next</a><a href="https://github.com/crash101g/nightdeck">GitHub</a></nav>
+    <nav aria-label="Page"><b>Nightdeck</b><a href="#features">Features</a><a href="#status">What works</a><a href="#next">Roadmap</a><a href="https://github.com/crash101g/nightdeck">GitHub</a></nav>
     <div class="say">
       <span class="stage"><i></i>Under development</span>
       <h1>Every music service you pay for, in one window</h1>
-      <p>Your songs are spread over Apple Music, Spotify, YouTube Music and more. Nightdeck brings them together on your Linux PC, with one search, one queue and one player.</p>
+      <p>Stop hopping between apps. Search them all at once, drag songs from any of them into one queue, and press play. Six services, one beautiful player, on your Linux PC.</p>
       <div class="go"><a href="https://github.com/crash101g/nightdeck">Get it on GitHub</a><a href="#next">See what’s coming</a></div>
     </div>
-    <img class="shot" src="search.webp" width="2880" height="1720" alt="Nightdeck showing one list of search results. Each song has buttons for the services that have it, and the first says Playing on Spotify.">
+    <img class="shot" src="search.webp" width="2880" height="1720" alt="Nightdeck showing 110 results for one search, with sort buttons above them. Each song has buttons for the services that have it, and the first is playing on Spotify.">
   </div>
 </header>
 
@@ -96,14 +97,22 @@ footer{padding:36px max(5vw,18px) 48px;background:#000;color:var(--dim);font-siz
 
 <main>
 <section class="band plum" id="features"><div class="in pair">
-  <div><h2>A queue that doesn’t care where the song lives</h2>
-    <p>Follow a Spotify track with one from Apple Music, then one from YouTube Music. Pick which service each song comes from, and Nightdeck moves from one to the next.</p>
-    <p>Close it and your queue is still there tomorrow. Save the good ones under a name, like “Friday night”.</p></div>
-  <img class="shot" src="queue.webp" width="2880" height="1720" loading="lazy" alt="A queue with songs from Spotify, Apple Music, YouTube Music and SoundCloud, and two saved queues below it.">
+  <div><h2>One search that digs deep</h2>
+    <p>Type an artist once. Apple Music, Spotify, YouTube Music and SoundCloud all answer, with up to 100 songs each and as many as 200 from Apple Music.</p>
+    <p>The same song becomes one row, so you see at a glance who has it. Sort by newest, title, artist, album or length, and keep scrolling.</p>
+    <p>Press Add for the first service that has it, starting with Apple Music, or open the menu and choose another.</p></div>
+  <img class="shot" src="menu.webp" width="1440" height="960" loading="lazy" alt="A menu next to a song that says: Add Paper Lanterns from Apple Music, Spotify or YouTube Music.">
+</div></section>
+
+<section class="band"><div class="in pair flip">
+  <div><h2>Build the perfect night, drag by drag</h2>
+    <p>A Spotify track, then one from Apple Music, then that remix only SoundCloud has. Drag songs into any order, send one to the top, sort the list or shuffle it. Changed your mind? Undo.</p>
+    <p>Close Nightdeck and your queue is still there tomorrow. Save the good ones under a name, like “Friday night”.</p></div>
+  <img class="shot" src="queue.webp" width="2880" height="1720" loading="lazy" alt="The queue while a song is being dragged to a new place, with songs from Spotify, Apple Music, YouTube Music and SoundCloud.">
 </div></section>
 
 <section class="band full"><img src="player.webp" width="2880" height="1720" loading="lazy" alt="The big player: large album art over slowly floating purple and amber lights.">
-  <div><h2>Made for late evenings</h2><p>Open the big player for large album art, big buttons and lights that drift slowly behind the music.</p></div></section>
+  <div><h2>Made for late evenings</h2><p>Dim the room and open the big player: large album art, big buttons, and lights that drift slowly behind the music.</p></div></section>
 
 <section class="band ember"><div class="in pair flip">
   <div><h2>You sign in once, on their page</h2>
@@ -112,12 +121,30 @@ footer{padding:36px max(5vw,18px) 48px;background:#000;color:var(--dim);font-siz
   <img class="shot" src="accounts.webp" width="2880" height="1720" loading="lazy" alt="The accounts page with all six services ready.">
 </div></section>
 
+<section class="band plum"><div class="in">
+  <h2>All this is in it today</h2>
+  <ul class="all">
+    <li><b>Six services, one window</b>Apple Music, Spotify, YouTube Music, SoundCloud, Amazon Music and SiriusXM.</li>
+    <li><b>Search four at once</b>Copies of a song are joined into one row.</li>
+    <li><b>Sort any result list</b>Best match, newest, title, artist, album or longest, in the shared search and in Apple Music.</li>
+    <li><b>Choose the source</b>Add or play a song from the service you prefer.</li>
+    <li><b>Drag and drop queue</b>Works with the arrow keys too, and has Undo.</li>
+    <li><b>Saved queues</b>Keep up to 100 of them, each under its own name.</li>
+    <li><b>Your Apple Music library</b>Playlists, albums and songs, plus picks for you, charts and full artist pages.</li>
+    <li><b>Smooth transitions</b>Apple Music songs can blend into each other instead of stopping and starting.</li>
+    <li><b>Large, sharp album art</b>Nightdeck looks for a large cover, even when a service only gives a small one.</li>
+    <li><b>Easy to get around</b>Back, Top, Home and Reload where you need them.</li>
+    <li><b>At home on your desktop</b>Its own icon in the app menu and dock. Close the window and the music stops.</li>
+    <li><b>Private by design</b>No Nightdeck account, no analytics, no ads of ours.</li>
+  </ul>
+</div></section>
+
 <section class="band" id="status"><div class="in">
   <h2>What works today</h2>
   <p class="lead">Nightdeck is an early test version. It changes often, and it can break when a service changes its website.</p>
   <table><thead><tr><th>Service</th><th>In the shared search</th><th>Playing music</th></tr></thead><tbody>
     <tr style="--c:#ff5d73"><th scope="row"><i></i>Apple Music</th><td data-l="Shared search"><b>Yes</b></td><td data-l="Playing"><b>Works</b>, with your library and playlists</td></tr>
-    <tr style="--c:#3ddc74"><th scope="row"><i></i>Spotify</th><td data-l="Shared search"><b>Yes</b></td><td data-l="Playing"><b>Works</b>. Starting songs from the shared search is new</td></tr>
+    <tr style="--c:#3ddc74"><th scope="row"><i></i>Spotify</th><td data-l="Shared search"><b>Yes</b></td><td data-l="Playing"><b>Works</b>, also from the shared search</td></tr>
     <tr style="--c:#ff4b4b"><th scope="row"><i></i>YouTube Music</th><td data-l="Shared search"><b>Yes</b></td><td data-l="Playing"><b>Works</b>, even without an account</td></tr>
     <tr style="--c:#ff8a3c"><th scope="row"><i></i>SoundCloud</th><td data-l="Shared search"><b>Yes</b></td><td data-l="Playing">Not tested yet with an account</td></tr>
     <tr style="--c:#35d0e6"><th scope="row"><i></i>Amazon Music</th><td data-l="Shared search">Planned</td><td data-l="Playing"><b>Works</b>. Some plans shuffle instead of playing the song you pick</td></tr>
@@ -126,15 +153,16 @@ footer{padding:36px max(5vw,18px) 48px;background:#000;color:var(--dim);font-siz
 </div></section>
 
 <section class="band next" id="next"><div class="in">
-  <h2>Coming next</h2>
-  <p class="lead">Ideas being worked toward. No dates and no promises, but this is the direction.</p>
+  <h2>Where this is going</h2>
+  <p class="lead">The big one comes first. There are no dates yet, and plans can change.</p>
   <ol>
-    <li><div><h3>Your music from any phone or computer at home</h3><p>Run Nightdeck on one PC and open it in any browser in the house. No app to install. Every device will need its own sign-in, and it will stay on your home network.</p></div>
+    <li><div><h3>All you’ll need is a web browser</h3><p>The plan is to turn Nightdeck into a web service that runs on your own computer at home. Open it on a laptop, a tablet or a phone, and your services, searches and queues are there. Nothing to install on any of them.</p></div>
       <svg viewBox="0 0 210 130" aria-hidden="true"><rect x="6" y="14" width="136" height="86" rx="8" fill="#1d1003"/><rect x="14" y="22" width="120" height="70" rx="3" fill="#25103a"/><circle cx="42" cy="50" r="13" fill="#ff6ac1"/><circle cx="104" cy="70" r="9" fill="#ffc76b"/><path d="M64 44v26l22-13z" fill="#fff"/><path d="M50 116h48l-6-16H56z" fill="#1d1003"/><rect x="152" y="36" width="50" height="88" rx="9" fill="#1d1003"/><rect x="157" y="44" width="40" height="70" rx="3" fill="#3a1a12"/><circle cx="177" cy="66" r="11" fill="#ff8f5a"/><path d="M164 88h26M164 98h16" stroke="#fff" stroke-width="4" stroke-linecap="round"/></svg></li>
     <li><h3>Amazon Music and SiriusXM in the search</h3><p>Songs from Amazon in the same list, and matching radio channels beside them.</p></li>
     <li><h3>Back to your last search</h3><p>Every service has Back and Home buttons. The shared search should get a Back button too.</p></li>
     <li><h3>Encrypted sign-ins</h3><p>A locked folder for saved sign-ins, for when a laptop goes missing.</p></li>
     <li><h3>A window of its own</h3><p>A lighter app window that doesn’t need a browser just to show the controls.</p></li>
+    <li><h3>Maybe later: a native Mac app</h3><p>Nightdeck is Linux only today. Native macOS support may follow after the web service.</p></li>
     <li><h3>Lights that follow the music</h3><p>An optional, calmer glow that moves with the bass, middle and treble.</p></li>
   </ol>
 </div></section>

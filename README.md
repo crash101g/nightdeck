@@ -2,8 +2,9 @@
 
 # Nightdeck
 
-**Every music service you pay for, in one window.** Nightdeck brings Apple Music, Spotify, YouTube Music, SoundCloud,
-Amazon Music and SiriusXM together on your Linux PC, with one search, one queue and one player.
+**Every music service you pay for, in one window.** Stop hopping between apps. Search Apple Music, Spotify, YouTube Music and
+SoundCloud at once, drag songs from any of them into one queue, and press play. Amazon Music and SiriusXM live in the same
+window too. Free and open source, for Linux.
 
 **[See the project page](https://crash101g.github.io/nightdeck/)** · [Roadmap](ROADMAP.md)
 
@@ -12,15 +13,28 @@ Amazon Music and SiriusXM together on your Linux PC, with one search, one queue 
 
 ## What it does
 
-- **One search.** Type once and search Apple Music, Spotify, YouTube Music and SoundCloud. The same song becomes one row,
-  with a button for each service that has it.
-- **One queue.** Line up a Spotify song, then one from Apple Music, then one from YouTube Music. Your queue is still there
-  next time, and you can save queues under a name.
-- **One player.** The same controls and large album art for every service, and it always says where a song is playing from.
-- **One window.** Each service's own site opens inside Nightdeck. A normal browser window opens only when you sign in.
-- **Your Apple Music library.** Playlists, albums, songs and what's popular.
+**Find it**
+- **One search that digs deep.** Type once and four services answer, with up to 100 songs each and as many as 200 from Apple
+  Music. The same song becomes one row, with a button for each service that has it.
+- **Sort the results** by best match, newest, title, artist, album or length. Long lists load as you scroll.
+- **Your Apple Music.** Playlists, albums, songs, picks for you, charts and full artist pages.
 
-<img src="docs/search.webp" alt="One search with results from four services">
+**Line it up**
+- **One queue for everything.** A Spotify song, then one from Apple Music, then one from YouTube Music.
+- **Drag and drop.** Put songs in any order, send one to the top, sort or shuffle the rest, and undo it.
+- **Choose the source.** Add takes the first service that has the song, starting with Apple Music. A menu picks another.
+- **It remembers.** Your queue is still there next time, and you can save queues under a name.
+
+**Play it**
+- **One player.** The same controls for every service, and it always says where a song is playing from.
+- **A big player for late evenings**, with large album art and slowly floating lights.
+- **Smooth transitions.** Apple Music songs can blend into each other. You switch it on in the queue.
+- **One window.** Each service's own site opens inside Nightdeck, with Back, Top, Home and Reload where you need them. A
+  normal browser window opens only when you sign in.
+
+<img src="docs/search.webp" alt="One search with results from four services, and buttons to sort them">
+
+<img src="docs/queue.webp" alt="Dragging a song to a new place in a queue with songs from four services">
 
 *The songs and artists in these pictures are made up.*
 
@@ -29,7 +43,7 @@ Amazon Music and SiriusXM together on your Linux PC, with one search, one queue 
 | Service | In Nightdeck's window | In the All search | Playback |
 |---|---|---|---|
 | Apple Music | Yes | Yes | Works |
-| Spotify | Yes | Yes | Works; from All it is newer and less tested |
+| Spotify | Yes | Yes | Works |
 | YouTube Music | Yes | Yes | Works, also without an account |
 | SoundCloud | Yes | Yes | Not tested yet with an account |
 | Amazon Music | Yes | Not yet | Works; some plans shuffle instead of playing the song you pick |
@@ -39,6 +53,12 @@ Amazon Music and SiriusXM together on your Linux PC, with one search, one queue 
 - It doesn't give you music you don't already have access to. You need your own account or subscription for each service.
 - It doesn't remove ads or get around a plan's limits.
 - There is a short silence when the next song is on another service.
+
+## Where this is going
+
+**All you'll need is a web browser.** The plan is to turn Nightdeck into a web service that runs on your own computer at home,
+so a laptop, tablet or phone can open it with nothing to install. Native macOS support may come later. There are no dates yet;
+the [roadmap](ROADMAP.md) has the details.
 
 ## Try it
 

@@ -1,9 +1,10 @@
 # Roadmap
 
-Ideas, not promises. None of these has a date.
+The big one comes first. These are plans, not promises, and none of them has a date.
 
-## Use it from your phone and other computers
-Run Nightdeck as a small web server at home, so any phone or computer only needs a browser.
+## The goal: all you need is a web browser
+Nightdeck becomes a web service that runs on your own computer at home. A laptop, tablet or phone opens it in the browser, with
+nothing to install.
 - To decide first: the music plays on the Nightdeck computer with the phone as remote, or on the phone itself. The second is
   much harder, and the services' copy protection and terms may not allow it.
 - Safety comes first: off by default, a sign-in for each device, a list of devices with a way to remove them, an encrypted
@@ -27,3 +28,7 @@ because some need its copy protection.
 ## Lights that follow the music
 The lights float quietly now. Glowing with the bass, middle and treble already works in the code but is switched off. It could
 come back as a calmer option.
+
+## Maybe later: native macOS support
+Nightdeck is Linux only today: it uses Linux's media controls, sound system and a hidden screen for the services. A Mac version
+needs its own replacement for each. The web service comes first, and Macs can use that from a browser.
