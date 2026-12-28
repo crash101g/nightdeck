@@ -165,3 +165,20 @@ body.floatonly #club .wash{animation:float 24s ease-in-out infinite alternate}bo
 /* saved queues */
 .savebox{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:0 0 14px}.savebox input{flex:0 1 340px;min-width:0;font:inherit;color:#fff;background:#0006;border:1px solid #ffffff3d;border-radius:20px;padding:9px 16px}
 .saves{margin-top:30px}.saved{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:16px;align-items:center;padding:8px 10px}.saved .n b,.saved .n span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.saved .n span{color:var(--dim);font-size:14px}.saved .acts .text{padding:7px 16px;font-size:14px}
+.adds{display:flex;gap:4px;justify-content:flex-end}.hits:has(.from) .hit{grid-template-columns:minmax(0,1fr) auto 118px}.adds{align-items:center}.adds .add{padding:0 14px;height:38px}.adds .from-which{padding:0;width:38px;font-size:16px}.added{color:#8fe3a8;font-size:14px;font-weight:700;white-space:nowrap}
+.sorts{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:0 0 12px;padding:0 10px}.sorts span{color:var(--dim);font-size:14px;margin-right:auto}
+.sorts .chip{padding:7px 13px}.sorts .chip[aria-pressed=true]{background:#fff;color:#0b0713;font-weight:700}
+@media (max-width:760px){.hits:has(.from) .hit{grid-template-columns:minmax(0,1fr) auto}}
+#menu{position:fixed;z-index:60;min-width:230px;max-width:320px;padding:8px;border-radius:16px;background:#251a35;border:1px solid #ffffff2e;box-shadow:0 16px 50px #000a}#menu[hidden]{display:none}
+#menu p{margin:4px 12px 8px;color:var(--dim);font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#menu button{display:flex;align-items:center;gap:11px;width:100%;min-height:44px;padding:8px 12px;border-radius:10px;font-weight:600;text-align:left}#menu button:hover,#menu button:focus-visible{background:#ffffff24}
+#menu i{width:10px;height:10px;border-radius:50%;background:var(--c)}#menu span{margin-left:auto;color:#8fe3a8;font-size:13px}
+/* room for the labels of all four services, so that rows don't move when a later one joins */
+@media (min-width:761px){.from.all{min-height:74px;align-content:center}}
+.hits.up .hit,.hits.up:has(.from) .hit{grid-template-columns:30px minmax(0,1fr) auto 140px;border-radius:10px}.up .song{user-select:none}.up img{-webkit-user-drag:none}
+.grip{width:30px;height:46px;border-radius:8px;color:var(--dim);font-size:20px;cursor:grab;touch-action:none}.grip:hover{background:#ffffff1c;color:#fff}
+.dragging,.dragging *{cursor:grabbing!important}.dragging .hit{transition:transform .14s}.dragging .held{transition:none;position:relative;z-index:5;background:#33244a;box-shadow:0 10px 34px #000a}
+@media (prefers-reduced-motion:reduce){.dragging .hit{transition:none}}
+.sorts .undo{color:#fff;background:#ffffff2c}
+@media (max-width:760px){.hits.up .hit,.hits.up:has(.from) .hit{grid-template-columns:30px minmax(0,1fr) auto}.up .from{padding-left:40px}}
+.up .adds{grid-column:4}@media (max-width:760px){.up .adds{grid-column:3;grid-row:1}}

@@ -32,7 +32,7 @@ from gi.repository import Gio, GLib
 HERE = os.path.dirname(os.path.realpath(__file__))
 MARK = str(os.stat(__file__).st_mtime_ns)  # tells an updated Nightdeck from the one that is still running
 
-VERSION = "1.8.0-test33"
+VERSION = "1.8.0-test36"
 NAME = "nightdeck-one-window"  # its own folders, so the installed Nightdeck and its sign-ins are left alone
 DATA = os.path.join(os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share"), NAME)
 RUNTIME = os.path.join(os.environ.get("XDG_RUNTIME_DIR") or DATA, NAME)
@@ -862,10 +862,16 @@ def song(service, key, title, artist, album="", length=0, art=""):
     return {"service": service, "id": key, "title": title, "artist": artist, "album": album, "length": length, "art": art}
 
 
+def dated(one, date):
+    """With the day it came out, for sorting. Only Apple Music and SoundCloud tell."""
+    found = re.match(r"\d{4}(-\d\d){0,2}", str(date or ""), re.A)
+    return {**one, "date": found[0]} if found else one
+
+
 def search_apple(text, limit=20):
     query = urllib.parse.urlencode({"term": text, "media": "music", "entity": "song", "limit": limit, "country": "US"})
-    return [song("applemusic", str(r["trackId"]), r.get("trackName", ""), r.get("artistName", ""), r.get("collectionName", ""),
-                 r.get("trackTimeMillis", 0), r.get("artworkUrl100", "").replace("100x100", "200x200"))
+    return [dated(song("applemusic", str(r["trackId"]), r.get("trackName", ""), r.get("artistName", ""), r.get("collectionName", ""),
+                 r.get("trackTimeMillis", 0), r.get("artworkUrl100", "").replace("100x100", "200x200")), r.get("releaseDate"))
             for r in fetch("https://itunes.apple.com/search?" + query).get("results", [])
             if r.get("trackId") and r.get("isStreamable", True)]
 
@@ -932,7 +938,7 @@ SOUNDCLOUD_SEARCH = """async q=>{
   try{let key;  // not there yet while the page is still loading
     for(let i=0;i<25&&!(key=window.__sc_hydration?.find(x=>x.hydratable==='apiClient')?.data?.id);i++)await new Promise(r=>setTimeout(r,200));
     const r=await fetch('https://api-v2.soundcloud.com/search/tracks?limit=100&client_id='+encodeURIComponent(key)+'&q='+encodeURIComponent(q));
-    const rows=(await r.json()).collection.map(t=>({id:new URL(t.permalink_url).pathname,title:t.title||'',artist:t.user?.username||'',length:t.full_duration||t.duration||0,art:(t.artwork_url||t.user?.avatar_url||'').replace('-large.','-t200x200.')}))
+    const rows=(await r.json()).collection.map(t=>({id:new URL(t.permalink_url).pathname,title:t.title||'',artist:t.user?.username||'',length:t.full_duration||t.duration||0,date:t.release_date||t.created_at||'',art:(t.artwork_url||t.user?.avatar_url||'').replace('-large.','-t200x200.')}))
       .filter(r=>/^\\/[\\w-]+\\/[\\w-]+$/.test(r.id));
     if(rows.length)return rows}catch{}
   const page=await(await fetch('/search/sounds?q='+encodeURIComponent(q))).text();
@@ -949,7 +955,7 @@ SOUNDCLOUD_SEARCH = """async q=>{
 
 
 def search_soundcloud(text):
-    return [song("soundcloud", str(r["id"]), str(r["title"]), str(r["artist"]), length=int(r.get("length", 0)), art=str(r["art"]))
+    return [dated(song("soundcloud", str(r["id"]), str(r["title"]), str(r["artist"]), length=int(r.get("length", 0)), art=str(r["art"])), r.get("date"))
             for r in patiently(WEBPLAYERS.viewed("soundcloud"), SOUNDCLOUD_SEARCH, text, wait=20) or []]
 
 
@@ -1134,7 +1140,7 @@ APPLE_ASK = """async(what,path,text,offset,mine)=>{
     if(r.status===404)return{data:[]};if(mine&&(r.status===401||r.status===403))return{signin:true};
     if(r.status>=400||!r.data)throw Error('Apple Music did not answer. Try again.');return r.data};
   const row=x=>{const a=x.attributes||{},p=a.playParams||{};
-    return{id:x.id,type:x.type,play:p.catalogId||p.id||'',kind:p.kind||'',name:a.name||'',artist:a.artistName||a.curatorName||'',album:a.albumName||'',length:a.durationInMillis||0,
+    return{id:x.id,type:x.type,play:p.catalogId||p.id||'',kind:p.kind||'',name:a.name||'',artist:a.artistName||a.curatorName||'',album:a.albumName||'',length:a.durationInMillis||0,date:a.releaseDate||'',
       art:(a.artwork?.url||'').replace('{w}','200').replace('{h}','200').replace('{f}','jpg').replace('{c}','')}};
   const group=(title,data)=>({title,rows:(data||[]).map(row)}),after=n=>{const f=/[?&]offset=(\\d+)/.exec(n||'');return f?+f[1]:null};
   if(what==='search'&&offset){  // 25 is the most it gives at a time
@@ -1164,7 +1170,8 @@ def apple_row(r):
         if re.fullmatch(LISTS[kind][1], key, re.A) and r["name"]:
             return {"open": kind, "id": key, "name": str(r["name"])[:300], "artist": str(r["artist"])[:300], "art": str(r["art"])[:600]}
     elif r["type"] in ("songs", "library-songs") and r["kind"] == "song" and re.fullmatch(PLAY["applemusic"][0], str(r["play"]), re.A):
-        return checked({"service": "applemusic", "id": r["play"], "title": r["name"], **{k: r[k] for k in ("artist", "album", "length", "art")}})
+        return dated(checked({"service": "applemusic", "id": r["play"], "title": r["name"],
+                              **{k: r[k] for k in ("artist", "album", "length", "art")}}), r["date"])
     return None
 
 
@@ -1395,6 +1402,16 @@ class Deck:
             self.items.insert(at, {**checked(one), "mine": True})
             if idle and at == len(self.items) - 1:  # with others still waiting it only joins them
                 self.start(at)
+        self.tell()
+
+    def arrange(self, was, order):
+        """Put the songs that are still to come in another order: was is how the page knew them, order their new places."""
+        with self.lock:
+            first = self.at + 1
+            coming = self.items[first:]
+            if [one["service"] + one["id"] for one in coming] != was or sorted(order) != list(range(len(coming))):
+                raise ValueError("The queue just changed. Try that again.")
+            self.items[first:] = [coming[n] for n in order]
         self.tell()
 
     def remove(self, at):
@@ -1884,6 +1901,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
                     DECK.add(data["item"])
                 elif action in ("jump", "remove", "step"):
                     {"jump": DECK.start, "remove": DECK.remove, "step": DECK.step}[action](int(data["at"]))
+                elif action == "arrange":
+                    DECK.arrange([str(key) for key in data["was"]], [int(n) for n in data["order"]])
                 elif action == "smooth":
                     SETTINGS.set(bool(data["on"]))
                     DECK.tell()

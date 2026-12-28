@@ -78,7 +78,12 @@ const put=(...e)=>$('#view').replaceChildren(...e.filter(Boolean));
 const btn=(t,f,main,extra={})=>h('button',{type:'button',class:'text'+(main?' main':''),onclick:f,...extra},t);
 const link=(t,f)=>h('button',{type:'button',class:'link',onclick:f},t);
 
-function show(){const svc=BY[S.svc];if(S.home||S.all||P?.id!==svc.id)closePane();drawServices();document.documentElement.style.setProperty('--accent',S.all&&!S.home?ALL:svc.c);
+// A click only counts if its button is still there at the end of it, so nothing is redrawn while one is held down.
+let pressing=false,late=false;
+const released=()=>{pressing=false;if(late)show();further()};
+addEventListener('pointerdown',e=>{pressing=e.button===0},true);addEventListener('click',()=>{pressing=false},true);
+for(const t of ['pointerup','pointercancel','blur'])addEventListener(t,e=>{if(pressing&&(t!=='blur'||e.target===window))setTimeout(released)},true);
+function show(){if(pressing){late=true;return}late=false;const svc=BY[S.svc];if(S.home||S.all||P?.id!==svc.id)closePane();drawServices();document.documentElement.style.setProperty('--accent',S.all&&!S.home?ALL:svc.c);
   $('#tools').replaceChildren();$('#tabs').replaceChildren();$('#accounts').setAttribute('aria-pressed',String(S.home));
   if(S.home)return accounts();
   $('#q').placeholder=svc===BY.all?'Search all your services':`Search ${S.all?'Apple Music':svc.name}`;$('#q').setAttribute('aria-label',$('#q').placeholder);
@@ -122,18 +127,33 @@ const queue=(action,more={})=>tryIt(()=>post('/queue',{action,...more}));
 const best=r=>r.versions.find(v=>ready(v.service))||r.versions[0];
 const pickFrom=(rows,i,v)=>{const from=Math.max(0,i-20);return queue('play',{items:rows.slice(from,from+200).map((r,n)=>n+from===i&&v?v:best(r)),at:i-from})};
 function songRow(v,on,play,...more){return h('li',{class:'hit'},h('button',{type:'button',class:'song'+(on?' on':''),onclick:play},cover(v.art,v.title),h('span',{class:'n'},h('b',{},v.title),h('span',{},v.artist)),h('span',{class:'al'},v.album),h('time',{},v.length?fmt(v.length):'')),...more)}
-const chip=(v,f,on,add)=>h(f?'button':'span',{type:f?'button':null,class:'chip'+(on?' on':''),style:{'--c':BY[v.service].c},title:f?`${add?'Add the one from':'Play on'} ${BY[v.service].name}`:null,onclick:f},h('i'),(add?'+ ':on?'Playing on ':'')+BY[v.service].name);
-let adding=null;  // the row whose service is being chosen for the queue
-const addSong=v=>{adding=null;return queue('add',{item:v}).then(d=>d&&toast(`Added “${v.title}” from ${BY[v.service].name}. It’s coming up in the queue.`))};
-function songs(rows,top=rows.length,mixed=false,from=0){const now=S.q.state!=='idle'&&S.q.items[S.q.at];
+const chip=(v,f,on)=>h(f?'button':'span',{type:f?'button':null,class:'chip'+(on?' on':''),style:{'--c':BY[v.service].c},title:on?`Playing on ${BY[v.service].name}`:f?`Play on ${BY[v.service].name}`:null,onclick:f},h('i'),(on?'▶ ':'')+BY[v.service].name);
+const addSong=v=>queue('add',{item:v}).then(d=>d&&toast(`Added “${v.title}” from ${BY[v.service].name}. See it in the Queue tab.`));
+const coming=()=>new Set(S.q.items.filter((v,i)=>v.mine&&i>S.q.at).map(v=>v.service+v.id));  // added, and still to be played
+// The menu that asks which service to add a song from. It is outside the list, so new results don't close it.
+const menu=h('div',{id:'menu',role:'menu',hidden:true}),shut=()=>{menu.hidden=true};document.body.append(menu);
+function choose(r,from){const in_=coming(),back=()=>{shut();document.contains(from)&&from.focus()};
+  menu.replaceChildren(h('p',{},`Add “${best(r).title}” from`),...r.versions.map(v=>h('button',{type:'button',role:'menuitem',style:{'--c':BY[v.service].c},onclick:()=>{back();addSong(v)}},h('i'),BY[v.service].name,in_.has(v.service+v.id)&&h('span',{},'✓ Added'))));
+  menu.onkeydown=e=>{const all=[...menu.querySelectorAll('button')],at=all.indexOf(document.activeElement),to={ArrowDown:at+1,ArrowUp:at-1}[e.key];if(e.key!=='Enter'&&e.key!==' '&&e.key!=='Tab'){e.preventDefault();e.stopPropagation()}if(e.key==='Escape')back();else if(e.key==='Tab')shut();else if(to!=null)all.at(to%all.length).focus()};
+  menu.hidden=false;const b=from.getBoundingClientRect(),m=menu.getBoundingClientRect();
+  menu.style.left=Math.max(8,b.right-m.width)+'px';menu.style.top=(b.bottom+6+m.height<innerHeight-8?b.bottom+6:Math.max(8,b.top-6-m.height))+'px';menu.querySelector('button').focus({focusVisible:false})}
+addEventListener('pointerdown',e=>{if(!menu.hidden&&!menu.contains(e.target)&&!e.target.closest?.('.from-which'))shut()},true);addEventListener('resize',shut);
+function songs(rows,top=rows.length,mixed=false,from=0){const now=S.q.state!=='idle'&&S.q.items[S.q.at],in_=coming();
   return h('ul',{class:'hits'},...rows.slice(from,top).map((r,n)=>{const i=from+n,v=best(r),on=now&&r.versions.some(x=>x.service===now.service&&x.id===now.id);
     return songRow(v,on,()=>pickFrom(rows,i),
-      mixed&&h('span',{class:'from'},...r.versions.map(x=>adding===r?chip(x,()=>{addSong(x);show()},false,true):chip(x,()=>pickFrom(rows,i,x),now&&x.service===now.service&&x.id===now.id))),
-      h('button',{type:'button',class:'text add',title:'Add to the queue',onclick:()=>{if(adding===r)adding=null;else if(mixed&&r.versions.length>1)adding=r;else return addSong(v);show()}},adding===r?'Cancel':'Add'))}))}
+      mixed&&h('span',{class:'from all'},...r.versions.map(x=>chip(x,()=>pickFrom(rows,i,x),now&&x.service===now.service&&x.id===now.id))),
+      h('span',{class:'adds'},r.versions.some(x=>in_.has(x.service+x.id))?h('span',{class:'added'},'✓ Added'):h('button',{type:'button',class:'text add',title:`Add the one from ${BY[v.service].name} to the queue`,onclick:()=>addSong(v)},'Add'),
+        mixed&&r.versions.length>1&&h('button',{type:'button',class:'text add from-which',title:'Choose which service to add it from','aria-label':'Choose which service to add it from','aria-haspopup':'menu',onclick:e=>menu.hidden?choose(r,e.currentTarget):shut()},'▾')))}))}
+// Sorting. Songs that lack what is sorted by come last, and equal ones stay in the order they were found.
+const SORTS={'':'Best match',date:'Newest',title:'Title',artist:'Artist',album:'Album',length:'Longest'},AZ=new Intl.Collator(undefined,{numeric:true,sensitivity:'base',ignorePunctuation:true});
+const sorted=(rows,by)=>{if(!by)return rows;const get=r=>best(r)[by]||r.versions.find(v=>v[by])?.[by]||'',down=by==='date'||by==='length';
+  return rows.map(r=>[get(r),r]).sort(([a],[b])=>!a||!b?!a-!b:down?(a<b)-(a>b):AZ.compare(a,b)).map(x=>x[1])};
+const sortBar=(now,text,set)=>h('div',{class:'sorts',role:'group','aria-label':'Sort by'},h('span',{role:'status'},text),...Object.entries(SORTS).map(([k,name])=>h('button',{type:'button',class:'chip','data-sort':k,'aria-pressed':String(now===k),title:k==='date'?'By release date. Songs without one come last':null,
+  onclick:()=>{set(k);show();$('#view').scrollTop=0;document.querySelector(`[data-sort="${k}"]`)?.focus();further()}},name)));
 /* ---------- Apple Music: discover, search and the user's own library, read when a tab is opened ---------- */
 const LIB={discover:'Discover',playlists:'My playlists',albums:'My albums',songs:'My songs'};
 async function lib(what,id='',more=false){const key=what+id,was=S.lib[key];if(was?.busy||was&&!more)return;
-  const mine=S.lib[key]={groups:was?.groups||[],next:null,busy:true};
+  const mine=S.lib[key]={groups:was?.groups||[],next:null,busy:true,sort:was?.sort||''};
   try{const d=await post('/library',{what,id,offset:more?was.next:0});if(S.lib[key]!==mine)return;
     // more of a list goes on the end of the part it belongs to
     if(more)for(const g of d.groups){const into=mine.groups.find(x=>x.songs===g.songs);into?into.rows.push(...g.rows):mine.groups.push(g)}else mine.groups=d.groups;
@@ -161,10 +181,10 @@ function applePage(){const open=S.open.at(-1),what=open?open.what:S.tab==='found
   if(open)$('#where').textContent=open.name;
   $('#tools').replaceChildren(...(all.length&&!mixed?[...(open?[btn('Play',()=>go(all),true)]:[]),btn('Shuffle',()=>go(mix(all)))]:[]));
   // a search and an artist start with a few songs, then the albums and the like, then all the other songs
-  const page=what+id,side=S.drawn===page?shelves().map(x=>x.scrollLeft):[],at=$('#view').scrollTop,flat=!mixed&&what!=='artist',long=what==='search'||what==='artist',rest=[];
-  const parts=d.groups.map(g=>{const cut=long&&g.songs&&g.rows.length>FIRST,rows=g.songs&&wrap(g.rows),body=g.songs?songs(rows,cut?FIRST:undefined):tiles(g.rows);
+  const page=what+id,side=S.drawn===page?shelves().map(x=>x.scrollLeft):[],at=$('#view').scrollTop,flat=!mixed&&what!=='artist',long=what==='search'||what==='artist',rest=[],by=long&&d.sort||'';
+  const parts=d.groups.map(g=>{const cut=long&&!by&&g.songs&&g.rows.length>FIRST,rows=g.songs&&sorted(wrap(g.rows),by),body=g.songs?songs(rows,cut?FIRST:undefined):tiles(g.rows);
     if(cut)rest.push(h('div',{class:'shelf'},h('h3',{},'More songs'),songs(rows,undefined,false,FIRST)));
-    return flat?body:h('div',{class:'shelf'},g.title&&h('h3',{},g.title),body)});
+    return flat?body:h('div',{class:'shelf'},g.title&&h('h3',{},g.title),long&&g.songs&&sortBar(by,`${g.rows.length} songs${d.busy||d.next!=null?' so far':''}`,k=>d.sort=k),body)});
   put(...parts,...rest,!d.groups.length&&!d.busy&&!d.error&&h('p',{class:'note'},what==='search'?`Nothing found for “${id}”.`:open?'Nothing in here that Nightdeck can play.':LIB[what]&&what!=='discover'?`No ${what} in your library yet.`:'Nothing to show right now.'),
     more(what,id,d));
   S.drawn=page;shelves().forEach((x,i)=>x.scrollLeft=side[i]||0);$('#view').scrollTop=at;requestAnimationFrame(further)}
@@ -184,15 +204,60 @@ function savedRow(q){const n=q.name,out=K.out===n;return h('li',{class:'saved'},
     :[btn('Play',()=>saved('play',{name:n}),true,{title:'Takes the place of the queue you have now'}),btn('Delete',()=>{K.out=n;show()})])))}
 const goOn=()=>queue('jump',{at:Math.max(0,S.q.at)});
 const waiting=()=>!playing()&&S.q.state==='idle'&&S.q.items.length>0;  // the queue from last time, or one that was stopped
+// The order of the songs still to come: by dragging, with the arrow keys on the handle, or sorted once. Undo goes back one step.
+const upcoming=()=>S.q.items.slice(S.q.at+1),keyOf=v=>v.service+v.id;
+let undo=null;
+async function arrange(order,focus){const up=upcoming(),was=up.map(keyOf);if(order.every((n,i)=>n===i))return show();
+  const before=S.q;S.q={...S.q,items:[...S.q.items.slice(0,S.q.at+1),...order.map(n=>up[n])]};undo=was;show();  // shown at once, then told to Nightdeck
+  if(focus!=null)document.querySelectorAll('.grip')[focus]?.focus();
+  try{await post('/queue',{action:'arrange',was,order})}catch(e){if(S.q.items.length===before.items.length&&S.q.at===before.at)S.q=before;undo=null;show();toast(e.message)}}
+function move(from,to,focus){const order=upcoming().map((_,n)=>n);order.splice(to,0,...order.splice(from,1));return arrange(order,focus)}
+function goBackTo(keys){const left=new Map();keys.forEach((k,i)=>left.set(k,[...(left.get(k)||[]),i]));  // songs played since are gone, and new ones go last
+  return upcoming().map((v,n)=>[left.get(keyOf(v))?.shift()??1e9,n]).sort((a,b)=>a[0]-b[0]).map(x=>x[1])}
+const orderBar=up=>h('div',{class:'sorts',role:'group','aria-label':'Sort the songs that are up next'},h('span',{},`${up.length} songs. Drag ⠿ to move one`),undo&&h('button',{type:'button',class:'chip undo',onclick:()=>{const to=undo;arrange(goBackTo(to)).then(()=>{undo=null;show()})}},'↶ Undo'),
+  ...['title','artist','album','length'].map(k=>h('button',{type:'button',class:'chip',onclick:()=>{const rows=up.map((v,n)=>({versions:[v],n}));arrange(sorted(rows,k).map(r=>r.n))}},SORTS[k])),
+  h('button',{type:'button',class:'chip',onclick:()=>arrange(mix(up.map((_,n)=>n)))},'Shuffle'));
+const grip=(v,n)=>h('button',{type:'button',class:'grip',title:'Drag to move. Or use the ↑ and ↓ keys','aria-label':`Move “${v.title}”, number ${n+1}. Use the up and down arrow keys`,onkeydown:e=>{
+  const to={ArrowUp:n-1,ArrowDown:n+1,Home:0,End:upcoming().length-1}[e.key];if(to==null||e.altKey||e.ctrlKey||e.metaKey)return;e.preventDefault();e.stopPropagation();if(to>=0&&to<upcoming().length)move(n,to,to)}},'⠿');
+// Dragging a row, by its handle or, with a mouse, by any part of the song. Nothing is redrawn meanwhile: see pressing.
+let drag=null;
+function dragStart(e){const li=e.target.closest?.('.up>.hit');if(!li||e.button||!e.target.closest(e.pointerType==='mouse'?'.grip,.song':'.grip'))return;
+  const ul=li.parentElement,rows=[...ul.children];
+  drag={li,ul,rows,id:e.pointerId,from:rows.indexOf(li),to:rows.indexOf(li),x:e.clientX,y:e.clientY,grab:e.clientY-li.getBoundingClientRect().top,on:false,keys:upcoming().map(keyOf),tops:rows.map(x=>x.offsetTop),size:rows.length>1?rows[1].offsetTop-rows[0].offsetTop:li.offsetHeight}}
+function dragDraw(){const d=drag,v=$('#view'),box=v.getBoundingClientRect(),near=60;if(!d?.on)return;
+  const pull=d.y<box.top+near?d.y-box.top-near:d.y>box.bottom-near?d.y-box.bottom+near:0;if(pull)v.scrollTop+=Math.max(-22,Math.min(22,pull/3));  // near an edge the list moves along
+  const last=d.rows.length-1,y=Math.max(d.tops[0],Math.min(d.tops[last],d.y-d.grab-d.ul.getBoundingClientRect().top+d.base));
+  d.to=Math.max(0,Math.min(last,Math.round((y-d.tops[0])/d.size)));
+  d.rows.forEach((x,n)=>x.style.transform=x===d.li?`translateY(${y-d.tops[d.from]}px)`:n>d.from&&n<=d.to?`translateY(${-d.size}px)`:n<d.from&&n>=d.to?`translateY(${d.size}px)`:'');
+  requestAnimationFrame(dragDraw)}
+function dragMove(e){const d=drag;if(!d||e.pointerId!==d.id)return;d.y=e.clientY;
+  if(!d.on&&Math.hypot(e.clientX-d.x,e.clientY-(d.li.getBoundingClientRect().top+d.grab))>5){d.on=true;d.base=d.tops[0]-(d.rows[0].getBoundingClientRect().top-d.ul.getBoundingClientRect().top);
+    d.ul.setPointerCapture(d.id);d.ul.classList.add('dragging');d.li.classList.add('held');dragDraw()}}
+function dragEnd(keep){const d=drag;if(!d)return;drag=null;if(!d.on)return;
+  d.rows.forEach(x=>x.style.transform='');d.ul.classList.remove('dragging');d.li.classList.remove('held');pressing=false;
+  // that press moved a song, so it must not play one as well
+  const eat=e=>{e.stopPropagation();e.preventDefault()};addEventListener('click',eat,{capture:true,once:true});setTimeout(()=>removeEventListener('click',eat,true));
+  if(!keep||d.to===d.from)return show();
+  if(upcoming().map(keyOf).join()===d.keys.join())return move(d.from,d.to);
+  show();toast('The queue moved on while you were dragging. Try that again.')}
+addEventListener('pointerdown',dragStart);addEventListener('pointermove',dragMove);addEventListener('pointerup',e=>{if(e.pointerId===drag?.id){dragMove(e);dragEnd(true)}});addEventListener('pointercancel',()=>dragEnd(false));addEventListener('blur',()=>dragEnd(false));
+addEventListener('keydown',e=>{if(e.key==='Escape'&&drag?.on){e.stopPropagation();dragEnd(false)}},true);addEventListener('dragstart',e=>{if(e.target.closest?.('.up'))e.preventDefault()});
 function queuePage(){const mixed=new Set(S.q.items.map(v=>v.service)).size>1,typing=document.activeElement?.id==='qname'?document.activeElement.selectionStart:null,fresh=K.name!=null&&!$('#qname');
   $('#tools').replaceChildren(...(waiting()?[btn('Continue',goOn,true)]:[]),...(S.q.items.length&&K.name==null?[btn('Save this queue',()=>{K.name='';show()})]:[]),btn(`Smooth transitions: ${S.q.smooth?'on':'off'}`,()=>queue('smooth',{on:!S.q.smooth})),S.q.items.length?btn('Clear the queue',()=>queue('clear')):'');
+  const line=(v,i)=>{const n=i-S.q.at-1,li=songRow(v,i===S.q.at,()=>queue('jump',{at:i}),(mixed||v.mine)&&h('span',{class:'from'},v.mine&&n>=0&&h('span',{class:'own'},'Added by you'),chip(v,null,i===S.q.at&&S.q.state==='on')),
+      h('span',{class:'adds'},n>0&&h('button',{type:'button',class:'text add from-which',title:'Play this one next','aria-label':`Play “${v.title}” next`,onclick:()=>move(n,0)},'⤒'),i!==S.q.at&&h('button',{type:'button',class:'text add',onclick:()=>queue('remove',{at:i})},'Remove')));
+    if(n>=0)li.prepend(grip(v,n));return li};
+  const up=S.q.items.slice(S.q.at+1),part=(name,rows,cls,bar)=>rows.length&&h('div',{class:'shelf'},h('h3',{},name),bar,h('ul',{class:'hits'+cls},...rows)),top=$('#view').scrollTop,held=[...document.querySelectorAll('.grip')].indexOf(document.activeElement);
+  const parts=[part(S.q.state==='idle'?'Stopped at':'Now playing',S.q.items[S.q.at]?[line(S.q.items[S.q.at],S.q.at)]:[],''),
+    part('Up next',up.map((v,n)=>line(v,S.q.at+1+n)),' up',up.length>1&&orderBar(up)),part('Earlier in the list',S.q.items.slice(0,Math.max(0,S.q.at)).map(line),'')];
   put(S.q.items.length&&saveForm(),
-    S.q.items.length?h('ul',{class:'hits'},...S.q.items.map((v,i)=>songRow(v,i===S.q.at,()=>queue('jump',{at:i}),(mixed||v.mine)&&h('span',{class:'from'},v.mine&&i>S.q.at&&h('span',{class:'own'},'Added by you'),chip(v,null,i===S.q.at&&S.q.state==='on')),i===S.q.at?h('span',{class:'add'}):h('button',{type:'button',class:'text add',onclick:()=>queue('remove',{at:i})},'Remove')))):h('p',{class:'note'},'Nothing in the queue. Play a song from a search and the rest of the list follows it, or press Add on the songs you want.'),
+    ...(S.q.items.length?parts:[h('p',{class:'note'},'Nothing in the queue. Play a song from a search and the rest of the list follows it, or press Add on the songs you want.')]),
     K.list.length&&h('div',{class:'shelf saves'},h('h3',{},'Saved queues'),h('ul',{class:'hits'},...K.list.map(savedRow))));
+  $('#view').scrollTop=top;if(held>=0)document.querySelectorAll('.grip')[held]?.focus({preventScroll:true});
   if(typing!=null||fresh){const q=$('#qname');if(q){q.focus();if(typing!=null)q.setSelectionRange(typing,typing)}}}
 
 /* ---------- all: one search in every service that is set up, with copies of a song in one row ---------- */
-const A={text:'',rows:[],found:{},busy:new Set(),failed:[],fixed:false,at:0,shown:50};
+const A={text:'',rows:[],found:{},busy:new Set(),failed:[],fixed:false,at:0,shown:50,sort:''};
 const plain=t=>t.toLowerCase().normalize('NFKD').replace(/[^\p{L}\p{N}_]+/gu,'');
 const same=v=>plain(v.title.replace(/\s*[(\[](feat|ft|with)\b[^)\]]*[)\]]/gi,''))+'|'+plain(v.artist.split(/,|&| feat\.? | x /i)[0]);
 // A turn from each service at a time. Rows that are already there stay where they are.
@@ -200,7 +265,7 @@ function merge(rows,lists){const seen=new Map(rows.map(r=>[same(r.versions[0]),r
   for(let i=0;lists.some(l=>i<l.length);i++)for(const v of lists.map(l=>l[i]).filter(Boolean)){let r=seen.get(same(v));if(!r){seen.set(same(v),r={versions:[]});rows.push(r)}
     if(!r.versions.some(x=>x.service===v.service)){r.versions.push(v);r.versions.sort((a,b)=>SEEK.indexOf(a.service)-SEEK.indexOf(b.service))}}
   return rows}
-function searchAll(text){const ask=SEEK.filter(ready),mine=A.found={};Object.assign(A,{text,rows:[],busy:new Set(ask),failed:[],fixed:false,at:0,shown:50});
+function searchAll(text){const ask=SEEK.filter(ready),mine=A.found={};Object.assign(A,{text,rows:[],busy:new Set(ask),failed:[],fixed:false,at:0,shown:50,sort:''});
   // the quick ones are mixed; after that nothing moves under the pointer, and later finds go below or join their row
   setTimeout(()=>{if(A.found===mine)A.fixed=A.rows.length>0},2000);
   const take=(service,songs)=>{mine[service]=songs;A.rows=merge(A.fixed?A.rows.slice(0,A.shown):[],SEEK.map(x=>mine[x]||[]))},draw=()=>{if(S.svc==='all'&&!S.home)show()};
@@ -209,16 +274,17 @@ function searchAll(text){const ask=SEEK.filter(ready),mine=A.found={};Object.ass
     if(d?.more&&d.songs.length){draw();try{const all=await post('/search',{service,text,deep:true});if(A.found!==mine)return;if(all.songs.length>d.songs.length)take(service,all.songs)}catch{}}  // the first page is still there
     if(A.found===mine){A.busy.delete(service);draw()}})()}
 // Long lists go on by themselves when their end comes near.
-function further(){const v=$('#view');if(S.home||v.scrollHeight-v.scrollTop-v.clientHeight>1200)return;
-  if(S.svc==='all'){if(A.at===0&&A.rows.length>A.shown){A.shown+=50;show()}return}
+// To sort a search, all of its songs are needed.
+function further(){const v=$('#view'),near=v.scrollHeight-v.scrollTop-v.clientHeight<1200;if(S.home||pressing)return;
+  if(S.svc==='all'){if(near&&A.at===0&&A.rows.length>A.shown){A.shown+=50;show()}return}
   if(!S.all||S.tab==='you'||S.tab==='queue')return;
   const open=S.open.at(-1),what=open?open.what:S.tab==='found'?'search':S.tab,id=open?open.id:what==='search'?S.query:'',d=S.lib[what+id];
-  if(d&&!d.busy&&!d.error&&d.next!=null){lib(what,id,true);show()}}
+  if(d&&(near||d.sort)&&!d.busy&&!d.error&&d.next!=null){lib(what,id,true);show()}}
 function everywhere(){const v=$('#view'),names=l=>l.map(x=>BY[x].name).join(', '),not=SEEK.filter(x=>!ready(x)),at=v.scrollTop;
   $('#where').textContent=A.text&&A.at===0?`“${A.text}”`:'All';
   $('#tabs').replaceChildren(...[['Search results',0],[`Queue${S.q.items.length?` (${S.q.items.length})`:''}`,1]].map(([n,i])=>h('button',{type:'button',role:'tab','aria-selected':String(A.at===i),onclick:()=>{A.at=i;show();v.scrollTop=0}},n)));
   if(A.at===1){queuePage();v.scrollTop=at;return}
-  put(...[A.text?(A.rows.length?[h('p',{class:'fine',role:'status'},`${A.rows.length} songs${A.busy.size?` so far. Still asking ${names([...A.busy])}…`:''}`),songs(A.rows,A.shown,true)]:!A.busy.size&&h('p',{class:'note'},SEEK.some(ready)?`Nothing found for “${A.text}”.`:'Set up a service first.')):h('p',{class:'note'},`Type a song or artist at the top. It searches ${names(SEEK.filter(ready))||'the services you set up'} at once.`)].flat(),
+  put(...[A.text?(A.rows.length?[sortBar(A.sort,`${A.rows.length} songs${A.busy.size?` so far. Still asking ${names([...A.busy])}…`:''}`,k=>{A.sort=k;A.shown=50}),songs(sorted(A.rows,A.sort),A.shown,true)]:!A.busy.size&&h('p',{class:'note'},SEEK.some(ready)?`Nothing found for “${A.text}”.`:'Set up a service first.')):h('p',{class:'note'},`Type a song or artist at the top. It searches ${names(SEEK.filter(ready))||'the services you set up'} at once.`)].flat(),
     A.busy.size&&!A.rows.length&&h('p',{class:'note',role:'status'},`Asking ${names([...A.busy])}…`),...A.failed.map(t=>h('p',{class:'fine',role:'alert'},t)),
     not.length&&h('p',{class:'fine'},'Not searched until set up: ',...not.flatMap((x,i)=>[i?', ':'',link(BY[x].name,()=>pick(x))])));
   v.scrollTop=at}
@@ -254,7 +320,7 @@ async function openLogin(id){delete G.error[id];try{know(await post('/web/open',
 async function webDone(id){G.ask=null;try{know(await post('/ready',{service:id}));toast(`${BY[id].name} is ready.`);if(BY[id].inside){S.lib={};S.open=[];S.past=[];S.tab='discover'}if(!G.tour)pick(id)}catch(e){G.error[id]=e.message}redraw();if(G.tour?.[0]===id){G.tour.shift();step()}}
 async function signOut(id){G.out=null;try{know(await post('/signout',{service:id}));if(BY[id].inside){S.lib={};S.open=[];S.past=[]}web({service:id,open:false});toast(`Signed out of ${BY[id].name}.`)}catch(e){G.error[id]=e.message}redraw()}
 function step(){const id=G.tour[0];if(id)return openLogin(id);G.tour=null;toast('All done. Pick a service at the top.');redraw()}
-$('#view').addEventListener('scroll',further,{passive:true});
+$('#view').addEventListener('scroll',further,{passive:true});addEventListener('wheel',e=>{if(!menu.contains(e.target))shut()},{passive:true});
 $('#find').addEventListener('submit',e=>{e.preventDefault();const text=$('#q').value.trim();S.home=false;if(S.all)return visit(text?'found':'discover',[],text);S.query=text;if(S.svc==='all'){if(S.query)searchAll(S.query);A.at=0;show();$('#view').scrollTop=0;return}show();if(S.query&&ready(S.svc))paneFind()});
 
 /* ---------- controls ---------- */
