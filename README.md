@@ -50,7 +50,7 @@ Tested on Pop!_OS 24.04 (COSMIC) with Microsoft Edge from Flathub. Google Chrome
 
 Then open **Accounts** and set up the services you use.
 
-**Keys:** `Space` play or pause, `←` `→` 15 seconds, `/` search, `Esc` close the big player, `Alt`+`←` back on a service's page.
+**Keys:** `Space` play or pause, `←` `→` 15 seconds, `/` search, `Esc` close the big player, `Alt`+`←` back on a service's page or in Apple Music.
 
 ## Privacy and safety
 

@@ -13,8 +13,8 @@ Run Nightdeck as a small web server at home, so any phone or computer only needs
 ## Amazon Music and SiriusXM in the All search
 Amazon Music songs in the same list, and SiriusXM channels in a part of their own.
 
-## Back and Home everywhere
-Five services have Back, Top and Home above their page. Apple Music and All should get them too.
+## Back in the All search
+Every service has Back and Home above its page. All should get a Back to the previous search.
 
 ## An encrypted folder for sign-ins
 Keep the browser folders in an encrypted folder (gocryptfs) that is unlocked when Nightdeck starts. This protects them if the
