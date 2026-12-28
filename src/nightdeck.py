@@ -32,7 +32,7 @@ from gi.repository import Gio, GLib
 HERE = os.path.dirname(os.path.realpath(__file__))
 MARK = str(os.stat(__file__).st_mtime_ns)  # tells an updated Nightdeck from the one that is still running
 
-VERSION = "1.8.0-test32"
+VERSION = "1.8.0-test33"
 NAME = "nightdeck-one-window"  # its own folders, so the installed Nightdeck and its sign-ins are left alone
 DATA = os.path.join(os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share"), NAME)
 RUNTIME = os.path.join(os.environ.get("XDG_RUNTIME_DIR") or DATA, NAME)
@@ -862,8 +862,8 @@ def song(service, key, title, artist, album="", length=0, art=""):
     return {"service": service, "id": key, "title": title, "artist": artist, "album": album, "length": length, "art": art}
 
 
-def search_apple(text):
-    query = urllib.parse.urlencode({"term": text, "media": "music", "entity": "song", "limit": 20, "country": "US"})
+def search_apple(text, limit=20):
+    query = urllib.parse.urlencode({"term": text, "media": "music", "entity": "song", "limit": limit, "country": "US"})
     return [song("applemusic", str(r["trackId"]), r.get("trackName", ""), r.get("artistName", ""), r.get("collectionName", ""),
                  r.get("trackTimeMillis", 0), r.get("artworkUrl100", "").replace("100x100", "200x200"))
             for r in fetch("https://itunes.apple.com/search?" + query).get("results", [])
@@ -888,16 +888,32 @@ def youtube_song(key, title, runs, length, pictures):
     return song("ytmusic", key, title, parts[0] if parts else "", album, milliseconds(length) if length else 0, art)
 
 
-def search_youtube(text):
+def youtube_pages(text, pages):
+    """Its search gives 20 songs at a time. The fixed letters ask for songs only."""
+    answer = youtube("search", {"query": text, "params": "EgWKAQIIAWoKEAkQBRAKEAMQBA=="})
+    yield answer
+    for _ in range(pages - 1):
+        more = next((c["nextContinuationData"]["continuation"] for part in every(answer, "continuations") for c in part
+                     if "nextContinuationData" in c), None)
+        if not more:
+            return
+        try:
+            answer = youtube("search", {"continuation": more})
+        except (OSError, ValueError) as error:  # what was found so far is still good
+            log("YouTube Music, more songs:", error)
+            return
+        yield answer
+
+
+def search_youtube(text, deep=False):
     found = []
-    # The fixed letters ask for songs only.
-    for row in every(youtube("search", {"query": text, "params": "EgWKAQIIAWoKEAkQBRAKEAMQBA=="}), "musicResponsiveListItemRenderer"):
+    for row in every(list(youtube_pages(text, 5 if deep else 1)), "musicResponsiveListItemRenderer"):
         columns = [c.get("musicResponsiveListItemFlexColumnRenderer", {}).get("text", {}).get("runs", []) for c in row.get("flexColumns", [])]
         key = next((w.get("videoId") for w in every(row, "watchEndpoint") if w.get("videoId")), None)
         if key and len(columns) > 1 and columns[0]:
             found.append(youtube_song(key, columns[0][0].get("text", ""), columns[1], "",
                                       next(every(row.get("thumbnail", {}), "thumbnails"), [])))
-    return found[:20]
+    return found
 
 
 def similar(key):
@@ -911,7 +927,14 @@ def similar(key):
 
 
 # Runs in the user's own SoundCloud window, so it needs that window open and does not disturb what it plays.
+# It asks the way that page itself does; if that ever changes, the first ten on its plain search page are read instead.
 SOUNDCLOUD_SEARCH = """async q=>{
+  try{let key;  // not there yet while the page is still loading
+    for(let i=0;i<25&&!(key=window.__sc_hydration?.find(x=>x.hydratable==='apiClient')?.data?.id);i++)await new Promise(r=>setTimeout(r,200));
+    const r=await fetch('https://api-v2.soundcloud.com/search/tracks?limit=100&client_id='+encodeURIComponent(key)+'&q='+encodeURIComponent(q));
+    const rows=(await r.json()).collection.map(t=>({id:new URL(t.permalink_url).pathname,title:t.title||'',artist:t.user?.username||'',length:t.full_duration||t.duration||0,art:(t.artwork_url||t.user?.avatar_url||'').replace('-large.','-t200x200.')}))
+      .filter(r=>/^\\/[\\w-]+\\/[\\w-]+$/.test(r.id));
+    if(rows.length)return rows}catch{}
   const page=await(await fetch('/search/sounds?q='+encodeURIComponent(q))).text();
   const inner=[...new DOMParser().parseFromString(page,'text/html').querySelectorAll('noscript')].map(n=>n.innerHTML).join('');
   const box=document.implementation.createHTMLDocument('');box.body.innerHTML=inner;
@@ -926,7 +949,7 @@ SOUNDCLOUD_SEARCH = """async q=>{
 
 
 def search_soundcloud(text):
-    return [song("soundcloud", str(r["id"]), str(r["title"]), str(r["artist"]), art=str(r["art"]))
+    return [song("soundcloud", str(r["id"]), str(r["title"]), str(r["artist"]), length=int(r.get("length", 0)), art=str(r["art"]))
             for r in patiently(WEBPLAYERS.viewed("soundcloud"), SOUNDCLOUD_SEARCH, text, wait=20) or []]
 
 
@@ -936,29 +959,35 @@ SPOTIFY_GO = """const nap=t=>new Promise(r=>setTimeout(r,t)),rows=()=>[...docume
     find=async(q,ok)=>{for(let i=0;i<60&&!document.querySelector('[data-testid="search-input"]');i++)await nap(200);
       to('/');for(let i=0;i<25&&rows().length;i++)await nap(100);
       for(let n=0;n<2;n++){to('/search/'+encodeURIComponent(q)+'/tracks');for(let i=0;i<35;i++){await nap(150);const x=ok();if(x)return x}}return null};"""
-SPOTIFY_SEARCH = "async q=>{" + SPOTIFY_GO + """
+# It keeps only the rows near the visible ones, so for more they are read while going down the list.
+SPOTIFY_SEARCH = "async(q,deep)=>{" + SPOTIFY_GO + """
   if(!await find(q,()=>rows().length))return[];await nap(250);
-  return rows().map(r=>{const t=r.querySelector('a[href^="/track/"]'),a=[...r.querySelectorAll('a[href^="/artist/"]')];
+  const all=new Map(),read=()=>{for(const x of rows().map(one))if(x&&!all.has(x.id))all.set(x.id,x)},one=r=>{const t=r.querySelector('a[href^="/track/"]'),a=[...r.querySelectorAll('a[href^="/artist/"]')];
     return t&&{id:t.getAttribute('href').split('/')[2].split('?')[0],title:t.textContent.trim(),artist:a.map(x=>x.textContent.trim()).join(', '),album:r.querySelector('a[href^="/album/"]')?.textContent.trim()||'',
-      length:[...r.querySelectorAll('div')].map(d=>d.textContent.trim()).find(x=>/^\\d+(:\\d\\d)+$/.test(x))||'',art:r.querySelector('img')?.src||''}}).filter(Boolean).slice(0,20)}"""
+      length:[...r.querySelectorAll('div')].map(d=>d.textContent.trim()).find(x=>/^\\d+(:\\d\\d)+$/.test(x))||'',art:r.querySelector('img')?.src||''}};
+  read();
+  if(deep)for(let end=Date.now()+8000,still=0;all.size<100&&still<4&&Date.now()<end;){const n=all.size;rows().at(-1)?.scrollIntoView({block:still%2?'start':'end'});await nap(350);read();still=all.size>n?0:still+1}
+  return[...all.values()].slice(0,100)}"""
 
 
-def search_spotify(text):
+def search_spotify(text, deep=False):
     return [song("spotify", str(r["id"]), str(r["title"]), str(r["artist"]), str(r["album"]), milliseconds(str(r["length"]) or "0"), str(r["art"]))
-            for r in WEBPLAYERS.viewed("spotify").run_aside(WEB["spotify"][1], SPOTIFY_SEARCH, text) or []]
+            for r in WEBPLAYERS.viewed("spotify").run_aside(WEB["spotify"][1], SPOTIFY_SEARCH, text, deep) or []]
 
 
-SEARCHES = {"applemusic": search_apple, "spotify": search_spotify, "ytmusic": search_youtube, "soundcloud": search_soundcloud}
+SEARCHES = {"applemusic": lambda text, deep: search_apple(text, 200), "spotify": search_spotify, "ytmusic": search_youtube,
+            "soundcloud": lambda text, deep: search_soundcloud(text)}
+SLOWER = ("spotify", "ytmusic")  # these give a first page at once, and the rest when asked again with deep
 
 
-def search_one(service, text):
+def search_one(service, text, deep=False):
     """What one service finds. Only services that are set up are asked."""
     if service not in WEBPLAYERS.accounts()["ready"]:
         raise RuntimeError(f"Set up {WEB[service][0]} under Accounts first.")
     if WEBPLAYERS.live(service) and not WEBPLAYERS.controlled(service):
         raise RuntimeError(f"Finish signing in to {WEB[service][0]}, then press Done under Accounts.")
     try:
-        return SEARCHES[service](text)
+        return SEARCHES[service](text, deep)
     except (RuntimeError, OSError, ValueError, KeyError, TypeError, AttributeError) as error:
         log(f"{service} search:", error)
         raise RuntimeError(f"{WEB[service][0]} did not answer.") from None
@@ -1108,16 +1137,21 @@ APPLE_ASK = """async(what,path,text,offset,mine)=>{
     return{id:x.id,type:x.type,play:p.catalogId||p.id||'',kind:p.kind||'',name:a.name||'',artist:a.artistName||a.curatorName||'',album:a.albumName||'',length:a.durationInMillis||0,
       art:(a.artwork?.url||'').replace('{w}','200').replace('{h}','200').replace('{f}','jpg').replace('{c}','')}};
   const group=(title,data)=>({title,rows:(data||[]).map(row)}),after=n=>{const f=/[?&]offset=(\\d+)/.exec(n||'');return f?+f[1]:null};
+  if(what==='search'&&offset){  // 25 is the most it gives at a time
+    const found=[];let next=offset;
+    for(let i=0;i<4&&next!=null;i++){const s=(await ask(path,{term:text,types:'songs',limit:25,offset:next})).results?.songs;found.push(...(s?.data||[]));next=after(s?.next)}
+    return{next,groups:[group('Songs',found)]}}
   if(what==='search'){
-    const d=await ask(path,{term:text,types:offset?'songs':'songs,albums,playlists,artists',limit:25,...(offset?{offset}:{})}),r=d.results||{};
+    const d=await ask(path,{term:text,types:'songs,albums,playlists,artists',limit:25}),r=d.results||{};
     return{next:after(r.songs?.next),groups:[['songs','Songs'],['artists','Artists'],['albums','Albums'],['playlists','Playlists']].map(([k,t])=>group(t,r[k]?.data))}}
   if(what==='discover'){
     const charts=ask(path,{types:'songs,albums,playlists',limit:25}).then(d=>['playlists','albums','songs'].flatMap(k=>(d.results?.[k]||[]).slice(0,1).map(c=>group(c.name,c.data))));
     const yours=m.isAuthorized?ask('/v1/me/recommendations',{limit:10}).then(d=>(d.data||[]).map(g=>group(g.attributes?.title?.stringForDisplay||'For you',g.relationships?.contents?.data))).catch(()=>[]):[];
     return{next:null,groups:[...await yours,...await charts]}}
   if(what==='artist'){
-    const d=await ask(path,{views:'top-songs,full-albums,singles'}),v=d.data?.[0]?.views||{};
-    return{next:null,groups:[['top-songs','Top songs'],['full-albums','Albums'],['singles','Singles and EPs']].map(([k,t])=>group(t,v[k]?.data))}}
+    const part=async([k,t])=>[t,await ask(path+'/view/'+k,{limit:100,...(offset?{offset}:{})})];
+    const all=await Promise.all([['top-songs','Top songs'],...(offset?[]:[['full-albums','Albums'],['singles','Singles and EPs']])].map(part));
+    return{next:after(all[0][1].next),groups:all.map(([t,d])=>group(t,d.data))}}
   const d=await ask(path,{limit:100,offset});
   if(d.signin)return d;if(!Array.isArray(d.data))throw Error('Apple Music did not answer. Try again.');
   return{next:after(d.next),groups:[group('',d.data)]}}"""
@@ -1828,7 +1862,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
             if path == "/look/for":
                 return self.reply(200, {"typed": WEBPLAYERS.look_for(data["service"], str(data["text"])[:200])})
             if path == "/search":
-                return self.reply(200, {"songs": search_one(data["service"], str(data["text"])[:200])})
+                deep = data.get("deep") is True
+                return self.reply(200, {"songs": search_one(data["service"], str(data["text"])[:200], deep),
+                                        "more": not deep and data["service"] in SLOWER})
             if path == "/library":
                 return self.reply(200, apple(data["what"], str(data.get("id", "")), int(data.get("offset", 0))))
             if path == "/cover":

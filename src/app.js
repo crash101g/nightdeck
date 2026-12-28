@@ -125,21 +125,22 @@ function songRow(v,on,play,...more){return h('li',{class:'hit'},h('button',{type
 const chip=(v,f,on,add)=>h(f?'button':'span',{type:f?'button':null,class:'chip'+(on?' on':''),style:{'--c':BY[v.service].c},title:f?`${add?'Add the one from':'Play on'} ${BY[v.service].name}`:null,onclick:f},h('i'),(add?'+ ':on?'Playing on ':'')+BY[v.service].name);
 let adding=null;  // the row whose service is being chosen for the queue
 const addSong=v=>{adding=null;return queue('add',{item:v}).then(d=>d&&toast(`Added “${v.title}” from ${BY[v.service].name}. It’s coming up in the queue.`))};
-function songs(rows,top=rows.length,mixed=false){const now=S.q.state!=='idle'&&S.q.items[S.q.at];
-  return h('ul',{class:'hits'},...rows.slice(0,top).map((r,i)=>{const v=best(r),on=now&&r.versions.some(x=>x.service===now.service&&x.id===now.id);
+function songs(rows,top=rows.length,mixed=false,from=0){const now=S.q.state!=='idle'&&S.q.items[S.q.at];
+  return h('ul',{class:'hits'},...rows.slice(from,top).map((r,n)=>{const i=from+n,v=best(r),on=now&&r.versions.some(x=>x.service===now.service&&x.id===now.id);
     return songRow(v,on,()=>pickFrom(rows,i),
       mixed&&h('span',{class:'from'},...r.versions.map(x=>adding===r?chip(x,()=>{addSong(x);show()},false,true):chip(x,()=>pickFrom(rows,i,x),now&&x.service===now.service&&x.id===now.id))),
       h('button',{type:'button',class:'text add',title:'Add to the queue',onclick:()=>{if(adding===r)adding=null;else if(mixed&&r.versions.length>1)adding=r;else return addSong(v);show()}},adding===r?'Cancel':'Add'))}))}
 /* ---------- Apple Music: discover, search and the user's own library, read when a tab is opened ---------- */
 const LIB={discover:'Discover',playlists:'My playlists',albums:'My albums',songs:'My songs'};
 async function lib(what,id='',more=false){const key=what+id,was=S.lib[key];if(was?.busy||was&&!more)return;
-  const mine=S.lib[key]={groups:was?.groups||[],next:null,busy:true,every:was?.every};
+  const mine=S.lib[key]={groups:was?.groups||[],next:null,busy:true};
   try{const d=await post('/library',{what,id,offset:more?was.next:0});if(S.lib[key]!==mine)return;
     // more of a list goes on the end of the part it belongs to
     if(more)for(const g of d.groups){const into=mine.groups.find(x=>x.songs===g.songs);into?into.rows.push(...g.rows):mine.groups.push(g)}else mine.groups=d.groups;
     Object.assign(mine,{next:d.next,busy:false})}
   catch(e){if(S.lib[key]!==mine)return;Object.assign(mine,{busy:false,error:e.message,next:more?was.next:null})}
   if(S.all&&!S.home)show()}
+const FIRST=10;
 const wrap=rows=>rows.map(v=>({versions:[v]}));
 const mix=a=>{a=[...a];for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
 // The pages seen in Apple Music, for Back: which tab, what was opened there, the search and how far down.
@@ -154,16 +155,19 @@ const goHome=()=>{$('#q').value='';visit('discover')};
 const openList=r=>visit(S.tab,[...S.open,{what:r.open,id:r.id,name:r.name}]);
 const tiles=rows=>h('div',{class:'tiles'},...rows.map(r=>h('button',{type:'button',class:'tile'+(r.open==='artist'?' artist':''),onclick:()=>openList(r)},cover(sized(r.art,400),r.name),h('b',{},r.name),h('span',{},r.artist))));
 function more(what,id,d){const none=!d.groups.length;return d.busy?h('p',{class:'note'},none?'Asking Apple Music. The first time can take half a minute…':'Getting more…')
-  :h('div',{},d.error&&h('p',{class:'note',role:'alert'},d.error),d.error&&none?h('p',{class:'fine'},btn('Try again',()=>{delete S.lib[what+id];show()})):d.next!=null&&h('p',{class:'fine'},btn(what==='search'?'More songs':'Show more',()=>{lib(what,id,true);show()})))}
+  :h('div',{},d.error&&h('p',{class:'note',role:'alert'},d.error),d.error&&none?h('p',{class:'fine'},btn('Try again',()=>{delete S.lib[what+id];show()})):d.next!=null&&h('p',{class:'fine'},btn('Show more',()=>{lib(what,id,true);show()})))}
 function applePage(){const open=S.open.at(-1),what=open?open.what:S.tab==='found'?'search':S.tab,id=open?open.id:what==='search'?S.query:'';lib(what,id);const d=S.lib[what+id];
   const all=d.groups.filter(g=>g.songs).flatMap(g=>g.rows),mixed=what==='discover'||what==='search',go=rows=>pickFrom(wrap(rows),0);
   if(open)$('#where').textContent=open.name;
   $('#tools').replaceChildren(...(all.length&&!mixed?[...(open?[btn('Play',()=>go(all),true)]:[]),btn('Shuffle',()=>go(mix(all)))]:[]));
-  const at=$('#view').scrollTop,flat=!mixed&&what!=='artist',foot=more(what,id,d),parts=d.groups.map(g=>{const few=what==='search'&&g.songs&&!d.every&&g.rows.length>5,body=g.songs?songs(wrap(g.rows),few?5:undefined):tiles(g.rows);
-    return flat?body:h('div',{class:'shelf'},g.title&&h('h3',{},g.title),body,few?h('p',{class:'fine'},btn('More songs',()=>{d.every=true;show()})):what==='search'&&g.songs&&foot)});
-  put(...parts,!d.groups.length&&!d.busy&&!d.error&&h('p',{class:'note'},what==='search'?`Nothing found for “${id}”.`:open?'Nothing in here that Nightdeck can play.':LIB[what]&&what!=='discover'?`No ${what} in your library yet.`:'Nothing to show right now.'),
-    !(what==='search'&&d.groups.some(g=>g.songs))&&foot);
-  $('#view').scrollTop=at}
+  // a search and an artist start with a few songs, then the albums and the like, then all the other songs
+  const page=what+id,side=S.drawn===page?shelves().map(x=>x.scrollLeft):[],at=$('#view').scrollTop,flat=!mixed&&what!=='artist',long=what==='search'||what==='artist',rest=[];
+  const parts=d.groups.map(g=>{const cut=long&&g.songs&&g.rows.length>FIRST,rows=g.songs&&wrap(g.rows),body=g.songs?songs(rows,cut?FIRST:undefined):tiles(g.rows);
+    if(cut)rest.push(h('div',{class:'shelf'},h('h3',{},'More songs'),songs(rows,undefined,false,FIRST)));
+    return flat?body:h('div',{class:'shelf'},g.title&&h('h3',{},g.title),body)});
+  put(...parts,...rest,!d.groups.length&&!d.busy&&!d.error&&h('p',{class:'note'},what==='search'?`Nothing found for “${id}”.`:open?'Nothing in here that Nightdeck can play.':LIB[what]&&what!=='discover'?`No ${what} in your library yet.`:'Nothing to show right now.'),
+    more(what,id,d));
+  S.drawn=page;shelves().forEach((x,i)=>x.scrollLeft=side[i]||0);$('#view').scrollTop=at;requestAnimationFrame(further)}
 
 // Queues with a name. K.name: the name being typed, or null; K.same: that name is taken; K.out: the one about to be deleted.
 const K={list:[],name:null,same:false,out:null};
@@ -188,7 +192,7 @@ function queuePage(){const mixed=new Set(S.q.items.map(v=>v.service)).size>1,typ
   if(typing!=null||fresh){const q=$('#qname');if(q){q.focus();if(typing!=null)q.setSelectionRange(typing,typing)}}}
 
 /* ---------- all: one search in every service that is set up, with copies of a song in one row ---------- */
-const A={text:'',rows:[],found:{},busy:new Set(),failed:[],fixed:false,at:0};
+const A={text:'',rows:[],found:{},busy:new Set(),failed:[],fixed:false,at:0,shown:50};
 const plain=t=>t.toLowerCase().normalize('NFKD').replace(/[^\p{L}\p{N}_]+/gu,'');
 const same=v=>plain(v.title.replace(/\s*[(\[](feat|ft|with)\b[^)\]]*[)\]]/gi,''))+'|'+plain(v.artist.split(/,|&| feat\.? | x /i)[0]);
 // A turn from each service at a time. Rows that are already there stay where they are.
@@ -196,17 +200,26 @@ function merge(rows,lists){const seen=new Map(rows.map(r=>[same(r.versions[0]),r
   for(let i=0;lists.some(l=>i<l.length);i++)for(const v of lists.map(l=>l[i]).filter(Boolean)){let r=seen.get(same(v));if(!r){seen.set(same(v),r={versions:[]});rows.push(r)}
     if(!r.versions.some(x=>x.service===v.service)){r.versions.push(v);r.versions.sort((a,b)=>SEEK.indexOf(a.service)-SEEK.indexOf(b.service))}}
   return rows}
-function searchAll(text){const ask=SEEK.filter(ready),mine=A.found={};Object.assign(A,{text,rows:[],busy:new Set(ask),failed:[],fixed:false,at:0});
+function searchAll(text){const ask=SEEK.filter(ready),mine=A.found={};Object.assign(A,{text,rows:[],busy:new Set(ask),failed:[],fixed:false,at:0,shown:50});
   // the quick ones are mixed; after that nothing moves under the pointer, and later finds go below or join their row
   setTimeout(()=>{if(A.found===mine)A.fixed=A.rows.length>0},2000);
-  for(const service of ask)post('/search',{service,text}).then(d=>{if(A.found!==mine)return;mine[service]=d.songs;A.rows=A.fixed?merge(A.rows,[d.songs]):merge([],SEEK.map(x=>mine[x]||[]))},e=>{if(A.found===mine)A.failed.push(e.message)})
-    .finally(()=>{if(A.found!==mine)return;A.busy.delete(service);if(S.svc==='all'&&!S.home)show()})}
+  const take=(service,songs)=>{mine[service]=songs;A.rows=merge(A.fixed?A.rows.slice(0,A.shown):[],SEEK.map(x=>mine[x]||[]))},draw=()=>{if(S.svc==='all'&&!S.home)show()};
+  for(const service of ask)(async()=>{let d;
+    try{d=await post('/search',{service,text});if(A.found!==mine)return;take(service,d.songs)}catch(e){if(A.found===mine)A.failed.push(e.message)}
+    if(d?.more&&d.songs.length){draw();try{const all=await post('/search',{service,text,deep:true});if(A.found!==mine)return;if(all.songs.length>d.songs.length)take(service,all.songs)}catch{}}  // the first page is still there
+    if(A.found===mine){A.busy.delete(service);draw()}})()}
+// Long lists go on by themselves when their end comes near.
+function further(){const v=$('#view');if(S.home||v.scrollHeight-v.scrollTop-v.clientHeight>1200)return;
+  if(S.svc==='all'){if(A.at===0&&A.rows.length>A.shown){A.shown+=50;show()}return}
+  if(!S.all||S.tab==='you'||S.tab==='queue')return;
+  const open=S.open.at(-1),what=open?open.what:S.tab==='found'?'search':S.tab,id=open?open.id:what==='search'?S.query:'',d=S.lib[what+id];
+  if(d&&!d.busy&&!d.error&&d.next!=null){lib(what,id,true);show()}}
 function everywhere(){const v=$('#view'),names=l=>l.map(x=>BY[x].name).join(', '),not=SEEK.filter(x=>!ready(x)),at=v.scrollTop;
   $('#where').textContent=A.text&&A.at===0?`“${A.text}”`:'All';
   $('#tabs').replaceChildren(...[['Search results',0],[`Queue${S.q.items.length?` (${S.q.items.length})`:''}`,1]].map(([n,i])=>h('button',{type:'button',role:'tab','aria-selected':String(A.at===i),onclick:()=>{A.at=i;show();v.scrollTop=0}},n)));
   if(A.at===1){queuePage();v.scrollTop=at;return}
-  put(A.text?(A.rows.length?songs(A.rows,undefined,true):!A.busy.size&&h('p',{class:'note'},SEEK.some(ready)?`Nothing found for “${A.text}”.`:'Set up a service first.')):h('p',{class:'note'},`Type a song or artist at the top. It searches ${names(SEEK.filter(ready))||'the services you set up'} at once.`),
-    A.busy.size&&h('p',{class:A.rows.length?'fine':'note',role:'status'},`Asking ${names([...A.busy])}…`),...A.failed.map(t=>h('p',{class:'fine',role:'alert'},t)),
+  put(...[A.text?(A.rows.length?[h('p',{class:'fine',role:'status'},`${A.rows.length} songs${A.busy.size?` so far. Still asking ${names([...A.busy])}…`:''}`),songs(A.rows,A.shown,true)]:!A.busy.size&&h('p',{class:'note'},SEEK.some(ready)?`Nothing found for “${A.text}”.`:'Set up a service first.')):h('p',{class:'note'},`Type a song or artist at the top. It searches ${names(SEEK.filter(ready))||'the services you set up'} at once.`)].flat(),
+    A.busy.size&&!A.rows.length&&h('p',{class:'note',role:'status'},`Asking ${names([...A.busy])}…`),...A.failed.map(t=>h('p',{class:'fine',role:'alert'},t)),
     not.length&&h('p',{class:'fine'},'Not searched until set up: ',...not.flatMap((x,i)=>[i?', ':'',link(BY[x].name,()=>pick(x))])));
   v.scrollTop=at}
 
@@ -241,6 +254,7 @@ async function openLogin(id){delete G.error[id];try{know(await post('/web/open',
 async function webDone(id){G.ask=null;try{know(await post('/ready',{service:id}));toast(`${BY[id].name} is ready.`);if(BY[id].inside){S.lib={};S.open=[];S.past=[];S.tab='discover'}if(!G.tour)pick(id)}catch(e){G.error[id]=e.message}redraw();if(G.tour?.[0]===id){G.tour.shift();step()}}
 async function signOut(id){G.out=null;try{know(await post('/signout',{service:id}));if(BY[id].inside){S.lib={};S.open=[];S.past=[]}web({service:id,open:false});toast(`Signed out of ${BY[id].name}.`)}catch(e){G.error[id]=e.message}redraw()}
 function step(){const id=G.tour[0];if(id)return openLogin(id);G.tour=null;toast('All done. Pick a service at the top.');redraw()}
+$('#view').addEventListener('scroll',further,{passive:true});
 $('#find').addEventListener('submit',e=>{e.preventDefault();const text=$('#q').value.trim();S.home=false;if(S.all)return visit(text?'found':'discover',[],text);S.query=text;if(S.svc==='all'){if(S.query)searchAll(S.query);A.at=0;show();$('#view').scrollTop=0;return}show();if(S.query&&ready(S.svc))paneFind()});
 
 /* ---------- controls ---------- */
