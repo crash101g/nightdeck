@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Nightdeck</title>
+<meta name="description" content="Apple Music, Spotify, YouTube Music, SoundCloud, Amazon Music and SiriusXM in one window on your Linux PC. One search, one queue, one player. Free, open source and under development.">
+<meta property="og:title" content="Nightdeck: every music service you pay for, in one window">
+<meta property="og:description" content="One search, one queue and one player for six music services on Linux. Under development.">
+<meta property="og:image" content="https://crash101g.github.io/nightdeck/social.jpg">
+<meta property="og:url" content="https://crash101g.github.io/nightdeck/">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="icon.svg">
+<style>
+@font-face{font-family:Unbounded;src:url(unbounded.woff2) format("woff2");font-weight:600;font-display:swap}
+@font-face{font-family:Figtree;src:url(figtree.woff2) format("woff2");font-weight:400 700;font-display:swap}
+:root{color-scheme:dark;--bg:#0c0714;--plum:#25103a;--ember:#3a1a12;--ink:#fbf6ff;--dim:#c9bdd6;--amber:#ffc76b;--pink:#ff6ac1}
+*{box-sizing:border-box;min-width:0}
+html{scroll-behavior:smooth;scroll-padding-top:24px}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 Figtree,system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-family:Unbounded,system-ui,sans-serif;font-weight:600;line-height:1.12;margin:0;text-wrap:balance}
+h1{font-size:clamp(31px,5vw,56px)}h2{font-size:clamp(25px,3.2vw,38px)}h3{font-size:20px;margin:0 0 6px}
+p{margin:0;max-width:62ch}a{color:inherit}img{display:block;width:100%;height:auto}
+:focus-visible{outline:3px solid var(--amber);outline-offset:3px;border-radius:6px}
+.band{position:relative;padding:clamp(56px,8vw,112px) max(5vw,18px)}.in{position:relative;max-width:1180px;margin:auto}
+nav{display:flex;flex-wrap:wrap;gap:4px 26px;align-items:center}
+nav b{font:600 19px Unbounded,sans-serif;margin-right:auto}nav a{min-height:44px;display:inline-flex;align-items:center;text-decoration:none;color:var(--dim)}nav a:hover{color:#fff}
+
+.hero{padding-top:20px;padding-bottom:0;overflow:hidden;background:radial-gradient(60% 60% at 8% 12%,#4b1f78 0,transparent 100%),radial-gradient(60% 70% at 96% 60%,#7c3a1c 0,transparent 100%),var(--bg)}
+.hero .say{padding:clamp(40px,7vw,88px) 0 clamp(36px,5vw,60px);display:grid;gap:22px;justify-items:center;text-align:center}
+.hero h1{max-width:17ch}.hero p{font-size:clamp(18px,1.7vw,21px);color:#e5dbef;max-width:54ch}
+.stage{display:inline-flex;gap:10px;align-items:center;font-weight:600;color:var(--amber)}
+.stage i{width:11px;height:11px;border-radius:50%;background:var(--amber);animation:blink 1.8s ease-in-out infinite alternate}
+.go{display:flex;flex-wrap:wrap;gap:12px;justify-content:center}
+.go a{min-height:52px;padding:0 26px;border-radius:26px;display:inline-flex;align-items:center;font-weight:700;text-decoration:none;background:#fff;color:#120a1c}.go a:hover{background:var(--amber)}
+.go a+a{background:#ffffff1f;color:#fff}.go a+a:hover{background:#ffffff38}
+.shot{border-radius:16px;box-shadow:0 0 0 1px #ffffff24,0 30px 90px #000b}
+.hero .shot{border-radius:16px 16px 0 0}
+.orb{position:absolute;border-radius:50%;background:var(--c);animation:float var(--t) ease-in-out infinite alternate}
+@keyframes float{to{transform:translate(26px,-44px)}}@keyframes blink{to{opacity:.35}}
+
+.names{background:#000;padding-block:26px}.names ul{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:10px 34px;justify-content:center;font-weight:600}
+.names li{display:flex;gap:10px;align-items:center}.names i,td i{width:11px;height:11px;border-radius:50%;background:var(--c);flex:none}
+
+.pair{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,8fr);gap:clamp(28px,5vw,72px);align-items:center}
+.pair>div{display:grid;gap:18px}.pair p{color:var(--dim)}
+.flip>div{order:2}
+.plum{background:var(--plum)}.ember{background:var(--ember)}
+.full{padding:0;background:#000}.full div{padding:44px max(5vw,18px) 60px;text-align:center}.full p{margin:12px auto 0;color:#e5dbef}
+
+table{width:100%;border-collapse:collapse;margin-top:34px}th,td{text-align:left;padding:15px 14px 15px 0;border-top:1px solid #ffffff24;vertical-align:top}thead th{border:0;color:var(--dim);font-weight:500;font-size:15px}
+tbody th{font-weight:700}tbody th i{display:inline-block;width:11px;height:11px;border-radius:50%;background:var(--c);margin-right:12px}td{color:var(--dim)}td b{color:#fff}
+.lead{margin-top:18px;color:var(--dim)}
+
+.next{background:var(--amber);color:#1d1003}.next .lead{color:#4a2c08}
+.next ol{list-style:none;margin:40px 0 0;padding:0;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:36px 44px}
+.next li{grid-column:span 2;border-top:3px solid #1d1003;padding-top:16px}.next li:first-child{grid-column:span 6;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:20px 48px;align-items:center}
+.next li:first-child h3{font:600 clamp(22px,2.6vw,31px)/1.2 Unbounded,sans-serif;margin-bottom:12px}.next li:nth-child(5),.next li:nth-child(6){grid-column:span 3}
+.next svg{width:210px;height:auto}
+
+.facts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:32px 48px;margin-top:36px}.facts p{color:var(--dim)}
+pre{margin:26px 0 0;padding:22px 24px;border-radius:14px;background:#000;overflow-x:auto;font:15px/1.8 ui-monospace,"DejaVu Sans Mono",monospace;color:#ffe3b3}
+footer{padding:36px max(5vw,18px) 48px;background:#000;color:var(--dim);font-size:15px}footer .in{display:grid;gap:14px}footer p{max-width:86ch}
+
+@media(max-width:860px){.pair{grid-template-columns:minmax(0,1fr)}.flip>div{order:0}.facts{grid-template-columns:minmax(0,1fr)}
+ .next li,.next li:first-child,.next li:nth-child(n+5){grid-column:span 6}.orb{display:none}}
+@media(max-width:600px){nav a{font-size:15px}nav b{flex-basis:100%}nav{gap:0 20px}.hero .shot{width:170%;max-width:none}.next li:first-child{grid-template-columns:minmax(0,1fr)}
+ thead{display:none}tr{display:block;border-top:1px solid #ffffff24;padding:14px 0}tbody th,td{display:block;border:0;padding:2px 0}td::before{content:attr(data-l) ": ";color:#a898b8}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;scroll-behavior:auto!important}}
+</style>
+</head>
+<body>
+<header class="band hero">
+  <span class="orb" style="--c:#b56bff66;--t:17s;width:92px;height:92px;left:6%;top:30%"></span>
+  <span class="orb" style="--c:#ff6ac155;--t:22s;width:46px;height:46px;left:17%;top:17%"></span>
+  <span class="orb" style="--c:#ffc76b88;--t:19s;width:30px;height:30px;left:11%;top:47%"></span>
+  <span class="orb" style="--c:#ffb34766;--t:25s;width:112px;height:112px;right:5%;top:22%"></span>
+  <span class="orb" style="--c:#fff1c466;--t:15s;width:34px;height:34px;right:18%;top:13%"></span>
+  <span class="orb" style="--c:#ff8f5a77;--t:20s;width:58px;height:58px;right:13%;top:46%"></span>
+  <div class="in">
+    <nav aria-label="Page"><b>Nightdeck</b><a href="#features">Features</a><a href="#status">What works</a><a href="#next">Coming next</a><a href="https://github.com/crash101g/nightdeck">GitHub</a></nav>
+    <div class="say">
+      <span class="stage"><i></i>Under development</span>
+      <h1>Every music service you pay for, in one window</h1>
+      <p>Your songs are spread over Apple Music, Spotify, YouTube Music and more. Nightdeck brings them together on your Linux PC, with one search, one queue and one player.</p>
+      <div class="go"><a href="https://github.com/crash101g/nightdeck">Get it on GitHub</a><a href="#next">See what’s coming</a></div>
+    </div>
+    <img class="shot" src="search.webp" width="2880" height="1720" alt="Nightdeck showing one list of search results. Each song has buttons for the services that have it, and the first says Playing on Spotify.">
+  </div>
+</header>
+
+<section class="names" aria-label="Services"><ul>
+  <li style="--c:#ff5d73"><i></i>Apple Music</li><li style="--c:#3ddc74"><i></i>Spotify</li><li style="--c:#ff4b4b"><i></i>YouTube Music</li>
+  <li style="--c:#ff8a3c"><i></i>SoundCloud</li><li style="--c:#35d0e6"><i></i>Amazon Music</li><li style="--c:#5b8cff"><i></i>SiriusXM</li>
+</ul></section>
+
+<main>
+<section class="band plum" id="features"><div class="in pair">
+  <div><h2>A queue that doesn’t care where the song lives</h2>
+    <p>Follow a Spotify track with one from Apple Music, then one from YouTube Music. Pick which service each song comes from, and Nightdeck moves from one to the next.</p>
+    <p>Close it and your queue is still there tomorrow. Save the good ones under a name, like “Friday night”.</p></div>
+  <img class="shot" src="queue.webp" width="2880" height="1720" loading="lazy" alt="A queue with songs from Spotify, Apple Music, YouTube Music and SoundCloud, and two saved queues below it.">
+</div></section>
+
+<section class="band full"><img src="player.webp" width="2880" height="1720" loading="lazy" alt="The big player: large album art over slowly floating purple and amber lights.">
+  <div><h2>Made for late evenings</h2><p>Open the big player for large album art, big buttons and lights that drift slowly behind the music.</p></div></section>
+
+<section class="band ember"><div class="in pair flip">
+  <div><h2>You sign in once, on their page</h2>
+    <p>Each service opens its own sign-in page in a normal browser window. Nightdeck never sees your password.</p>
+    <p>After that everything stays in one place. There is no Nightdeck account, no analytics and no server of ours.</p></div>
+  <img class="shot" src="accounts.webp" width="2880" height="1720" loading="lazy" alt="The accounts page with all six services ready.">
+</div></section>
+
+<section class="band" id="status"><div class="in">
+  <h2>What works today</h2>
+  <p class="lead">Nightdeck is an early test version. It changes often, and it can break when a service changes its website.</p>
+  <table><thead><tr><th>Service</th><th>In the shared search</th><th>Playing music</th></tr></thead><tbody>
+    <tr style="--c:#ff5d73"><th scope="row"><i></i>Apple Music</th><td data-l="Shared search"><b>Yes</b></td><td data-l="Playing"><b>Works</b>, with your library and playlists</td></tr>
+    <tr style="--c:#3ddc74"><th scope="row"><i></i>Spotify</th><td data-l="Shared search"><b>Yes</b></td><td data-l="Playing"><b>Works</b>. Starting songs from the shared search is new</td></tr>
+    <tr style="--c:#ff4b4b"><th scope="row"><i></i>YouTube Music</th><td data-l="Shared search"><b>Yes</b></td><td data-l="Playing"><b>Works</b>, even without an account</td></tr>
+    <tr style="--c:#ff8a3c"><th scope="row"><i></i>SoundCloud</th><td data-l="Shared search"><b>Yes</b></td><td data-l="Playing">Not tested yet with an account</td></tr>
+    <tr style="--c:#35d0e6"><th scope="row"><i></i>Amazon Music</th><td data-l="Shared search">Planned</td><td data-l="Playing"><b>Works</b>. Some plans shuffle instead of playing the song you pick</td></tr>
+    <tr style="--c:#5b8cff"><th scope="row"><i></i>SiriusXM</th><td data-l="Shared search">Planned</td><td data-l="Playing"><b>Works</b>, with live channels</td></tr>
+  </tbody></table>
+</div></section>
+
+<section class="band next" id="next"><div class="in">
+  <h2>Coming next</h2>
+  <p class="lead">Ideas being worked toward. No dates and no promises, but this is the direction.</p>
+  <ol>
+    <li><div><h3>Your music from any phone or computer at home</h3><p>Run Nightdeck on one PC and open it in any browser in the house. No app to install. Every device will need its own sign-in, and it will stay on your home network.</p></div>
+      <svg viewBox="0 0 210 130" aria-hidden="true"><rect x="6" y="14" width="136" height="86" rx="8" fill="#1d1003"/><rect x="14" y="22" width="120" height="70" rx="3" fill="#25103a"/><circle cx="42" cy="50" r="13" fill="#ff6ac1"/><circle cx="104" cy="70" r="9" fill="#ffc76b"/><path d="M64 44v26l22-13z" fill="#fff"/><path d="M50 116h48l-6-16H56z" fill="#1d1003"/><rect x="152" y="36" width="50" height="88" rx="9" fill="#1d1003"/><rect x="157" y="44" width="40" height="70" rx="3" fill="#3a1a12"/><circle cx="177" cy="66" r="11" fill="#ff8f5a"/><path d="M164 88h26M164 98h16" stroke="#fff" stroke-width="4" stroke-linecap="round"/></svg></li>
+    <li><h3>Amazon Music and SiriusXM in the search</h3><p>Songs from Amazon in the same list, and matching radio channels beside them.</p></li>
+    <li><h3>Back and Home everywhere</h3><p>The same two buttons in every service, so you never get lost in a long list.</p></li>
+    <li><h3>Encrypted sign-ins</h3><p>A locked folder for saved sign-ins, for when a laptop goes missing.</p></li>
+    <li><h3>A window of its own</h3><p>A lighter app window that doesn’t need a browser just to show the controls.</p></li>
+    <li><h3>Lights that follow the music</h3><p>An optional, calmer glow that moves with the bass, middle and treble.</p></li>
+  </ol>
+</div></section>
+
+<section class="band plum" id="try"><div class="in">
+  <h2>Try the test version</h2>
+  <p class="lead">Tested on Pop!_OS 24.04 with Microsoft Edge. Google Chrome and Brave should work too.</p>
+<pre tabindex="0" aria-label="Commands to install and start Nightdeck">sudo apt install python3-gi xvfb pulseaudio-utils
+git clone https://github.com/crash101g/nightdeck.git
+./nightdeck/run.sh</pre>
+  <div class="facts">
+    <div><h3>Bring your own accounts</h3><p>Nightdeck plays what you already have access to. It doesn’t remove ads or get around a plan’s limits.</p></div>
+    <div><h3>Free and open</h3><p>The code is open source under the GPL, so you can read exactly what it does.</p></div>
+    <div><h3>Your search, your services</h3><p>A shared search goes to every service you set up. To search just one, open that one first.</p></div>
+  </div>
+</div></section>
+</main>
+
+<footer><div class="in">
+  <p><a href="https://github.com/crash101g/nightdeck">Code</a> · <a href="https://github.com/crash101g/nightdeck/blob/main/ROADMAP.md">Roadmap</a> · <a href="https://github.com/crash101g/nightdeck/issues">Report a problem</a></p>
+  <p>Nightdeck is an independent project, built with Claude Code. It is not affiliated with or endorsed by Apple, Spotify, Google, SoundCloud, Amazon or SiriusXM. Their names are trademarks of their owners. Songs, artists and covers in the pictures are made up.</p>
+</div></footer>
+</body>
+</html>

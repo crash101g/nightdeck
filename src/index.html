@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Nightdeck</title><link rel="icon" href="/nightdeck.svg"><link rel="stylesheet" href="/app.css"></head>
+<body>
+<div id="club" aria-hidden="true"></div>
+<header>
+  <h1>Nightdeck</h1>
+  <nav id="services" aria-label="Music services"></nav>
+  <form id="find" role="search"><input id="q" type="search" placeholder="Search Apple Music" aria-label="Search Apple Music" autocomplete="off"></form>
+  <button id="accounts" class="text">Accounts</button>
+</header>
+<main>
+  <div id="head"><h2 id="where"></h2><div id="tabs"></div><div id="tools"></div></div>
+  <section id="view" tabindex="-1"></section>
+</main>
+<footer id="bar">
+  <button id="now" title="Open the big player"><span class="cover" id="bart"></span><span class="names"><b id="btitle">Nothing playing</b><span id="bsub">Search for a song to start</span><span id="bfrom"></span></span></button>
+  <div class="mid">
+    <div class="btns"><button id="bprev"></button><button id="bplay" class="pp"></button><button id="bnext"></button></div>
+    <div class="line"><span id="bcur">0:00</span><input type="range" id="bseek" min="0" max="1000" value="0" aria-label="Position in song"><span id="bdur">0:00</span></div>
+  </div>
+  <div class="end"><button id="big" class="text">Big player</button></div>
+</footer>
+<div id="full" class="hidden" role="dialog" aria-modal="true" aria-label="Now playing">
+  <div class="fhead"><button id="fclose"></button><span id="fwhere"></span><button id="flights" class="text"></button></div>
+  <div class="cover" id="fart"></div>
+  <div class="finfo"><div id="ftitle"></div><div id="fsub"></div></div>
+  <div class="fseek" id="fseek" role="slider" tabindex="0" aria-label="Position in song" aria-valuemin="0"><div class="track"><div class="fill" id="ffill"></div><div class="knob" id="fknob"></div></div></div>
+  <div class="ftimes"><span id="fcur">0:00</span><span id="fdur">0:00</span></div>
+  <div class="fctl"><button id="fprev"></button><button id="fback" class="skip"></button><button id="fplay"></button><button id="ffwd" class="skip"></button><button id="fnext"></button></div>
+</div>
+<div id="toast" role="status"></div>
+<script src="/app.js"></script>
+</body></html>

@@ -1,0 +1,287 @@
+"use strict";
+/* Nightdeck. GPL-3.0-or-later. Everything from a music service is put on the page as text, never as HTML. */
+const $=s=>document.querySelector(s);
+const h=(tag,attrs={},...kids)=>{const e=document.createElement(tag);
+  for(const[k,v]of Object.entries(attrs)){if(v==null||v===false)continue;if(k.startsWith('on'))e.addEventListener(k.slice(2),v);else if(k==='class')e.className=v;else if(k==='style')for(const[p,x]of Object.entries(v))p.startsWith('--')?e.style.setProperty(p,x):e.style[p]=x;else e.setAttribute(k,v===true?'':v)}
+  e.append(...kids.filter(k=>k!=null&&k!==false&&k!==''));return e};
+const svg=d=>`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
+const ICON={play:svg('M8 5v14l11-7z'),pause:svg('M6 5h4v14H6zm8 0h4v14h-4z'),next:svg('M6 18l8.5-6L6 6zM16 6h2v12h-2z'),prev:svg('M6 6h2v12H6zm3.5 6l8.5 6V6z'),
+  down:svg('M7.400 8.600L12 13.200l4.600-4.600L18 10l-6 6-6-6z'),
+  back:svg('M12 5V1L7 6l5 5V7a6 6 0 1 1-6 6H4a8 8 0 1 0 8-8z'),fwd:svg('M12 5V1l5 5-5 5V7a6 6 0 1 0 6 6h2a8 8 0 1 1-8-8z')};
+const SERVICES=[{id:'applemusic',name:'Apple Music',c:'#ff5d73',about:'Sign in once. After that it plays here',inside:true},
+  {id:'spotify',name:'Spotify',c:'#3ddc74',about:'Sign in once. After that it plays here',view:true},
+  {id:'ytmusic',name:'YouTube Music',c:'#ff4b4b',about:'Plays here. Works with or without an account',view:true,free:true},
+  {id:'soundcloud',name:'SoundCloud',c:'#ff8a3c',about:'Sign in once. After that it plays here',view:true},
+  {id:'amazon',name:'Amazon Music',c:'#35d0e6',about:'Sign in once. After that it plays here',view:true},
+  {id:'siriusxm',name:'SiriusXM',c:'#5b8cff',about:'Sign in once. After that it plays here. Needs a subscription',view:true,live:true}];
+const ALL='#ff5d73';
+const BY=Object.fromEntries(SERVICES.map(s=>[s.id,s]));
+BY.all={id:'all',name:'All',c:'#c38bff'};  // one search in several services
+const SEEK=['applemusic','spotify','ytmusic','soundcloud'];  // those services; the first that has a song plays it
+const store={get(k,d){try{return localStorage.getItem(k)??d}catch{return d}},set(k,v){try{localStorage.setItem(k,v)}catch{}}};
+const S={disk:[],in:[],svc:'applemusic',query:'',web:{},active:'',home:false,all:true,tab:'discover',open:[],lib:{},covers:{},found:null,busy:false,you:null,q:{items:[],at:-1,state:'idle'}};
+
+let toastTimer;
+function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.classList.remove('show'),6000)}
+async function post(path,body={}){const r=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});const d=await r.json().catch(()=>({}));if(!r.ok)throw Error(d.error||'That did not work. Try again.');return d}
+const tryIt=async f=>{try{return await f()}catch(e){toast(e.message)}};
+const fmt=ms=>{const s=Math.max(0,Math.floor(ms/1000)),m=Math.floor(s/60);return m>=60?`${Math.floor(m/60)}:${String(m%60).padStart(2,'0')}:${String(s%60).padStart(2,'0')}`:`${m}:${String(s%60).padStart(2,'0')}`};
+// What is on disk comes from Nightdeck itself: this page's address, and so its own storage, changes at every start.
+const know=d=>{S.disk=d.saved;S.in=d.ready};
+const ready=id=>S.in.includes(id);
+
+/* ---------- what is playing ---------- */
+function cover(url,name){const c=h('span',{class:'cover'},(name||'♪').trim().slice(0,1).toUpperCase());if(url){const i=h('img',{src:url,alt:''});i.addEventListener('load',()=>c.replaceChildren(i),{once:true});i.addEventListener('error',()=>i.remove(),{once:true});}return c}
+const coverKey=w=>[w.service,w.title,w.artist,w.album].join('|');
+// Ask once per song. Nightdeck looks up the song that is playing by itself; the page only says which service.
+function findCover(){const w=S.web[S.active];if(!w||BY[S.active].inside||w.status!=='Playing'||!w.title||!w.artist)return;const k=coverKey(w);if(k in S.covers)return;S.covers[k]='';
+  post('/cover',{service:S.active}).then(d=>{if(d.title!==w.title||d.artist!==(w.artist||''))delete S.covers[k];else if(d.art){S.covers[k]=d.art;paint()}}).catch(()=>{})}
+function playing(){const w=S.web[S.active];if(!w||(!w.title&&w.status==='Stopped'))return null;
+  const q=S.q.state==='on'&&S.q.items[S.q.at];
+  return{from:S.active,large:BY[S.active].inside?(q&&q.service===S.active?q.art:''):S.covers[coverKey(w)]||'',title:w.title||BY[S.active].name,sub:[w.artist,w.album].filter(Boolean).join(' · '),art:w.cover,on:w.status==='Playing',
+    dur:w.length||0,pos:Math.min(w.length||1e12,(w.position||0)+(w.status==='Playing'?performance.now()-w.at:0)),next:w.can_next||!!queued(1),prev:w.can_previous||!!queued(-1),seek:w.can_seek&&w.length>0}}
+// Apple's covers come in any size: the number is in the address. Others give one size only, and are left as they are.
+const sized=(url,n)=>(url||'').replace(/(\.mzstatic\.com\/.*\/)\d+x\d+([a-z]{0,2}(?:-\d+)?\.\w+)$/,`$1${n}x${n}$2`);
+const queued=d=>S.q.state!=='idle'&&S.q.items[S.q.at]?.service===S.active?S.q.items[S.q.at+d]:null;
+const command=(a,value)=>tryIt(async()=>{const d={next:1,previous:-1}[a];if(d&&queued(d))return post('/queue',{action:'step',at:d});if(S.active)await post('/web/do',{service:S.active,action:a,value})});
+
+let shown='',sharp='';
+function paint(){
+  const p=playing(),label=p?.on?'Pause':'Play';
+  for(const b of['#bplay','#fplay']){$(b).innerHTML=p?.on?ICON.pause:ICON.play;$(b).setAttribute('aria-label',label);$(b).disabled=!p&&!waiting()}
+  for(const b of['#bnext','#fnext'])$(b).disabled=!p?.next;for(const b of['#bprev','#fprev'])$(b).disabled=!p?.prev;
+  for(const b of['#fback','#ffwd','#bseek'])$(b).disabled=!p?.seek;
+  const id=p?p.from+p.title+p.sub+p.art:waiting()?'-queue':'-';findCover();
+  if(id!==shown){shown=id;sharp='';$('#btitle').textContent=$('#ftitle').textContent=p?.title||'Nothing playing';$('#bsub').textContent=p?p.sub:id==='-queue'?'Press play to go on with your queue':'Search for a song to start';$('#bfrom').textContent=p?`Playing from ${BY[p.from].name}`:'';$('#bfrom').style.setProperty('--c',p?BY[p.from].c:'');$('#fsub').textContent=p?.sub||'';
+    for(const b of['#bart','#fart']){$(b).replaceChildren(...cover('',p?.title).childNodes);if(p?.art){const i=h('img',{src:p.art,alt:''});i.onload=()=>{if(shown===id&&!$(b).querySelector('.sharp'))$(b).replaceChildren(i)}}}
+    document.title=p?`${p.title} · Nightdeck`:'Nightdeck'}
+  // the small cover is here at once; the sharp one takes its place when it has loaded
+  if(p?.large&&p.large!==sharp){const url=sharp=p.large;for(const b of['#bart','#fart']){const i=h('img',{class:'sharp',src:sized(url,b==='#fart'?1000:200),alt:''});i.onload=()=>{if(shown===id&&sharp===url)$(b).replaceChildren(i)}}}
+  $('#fwhere').textContent=p?BY[p.from].name:'';
+  drawServices();times();lights()}
+let dragging=null;
+function times(){const p=playing(),d=p?.dur||0,c=dragging??(p?.pos||0),f=d?Math.min(1,c/d):0;
+  $('#ffill').style.width=f*100+'%';$('#fknob').style.left=f*100+'%';for(const x of['#bcur','#fcur'])$(x).textContent=fmt(c);for(const x of['#bdur','#fdur'])$(x).textContent=p&&!d&&BY[p.from].live?'Live':fmt(d);
+  if(dragging==null||document.activeElement!==$('#bseek'))$('#bseek').value=f*1000;$('#fseek').setAttribute('aria-valuemax',Math.round(d/1000));$('#fseek').setAttribute('aria-valuenow',Math.round(c/1000));$('#fseek').setAttribute('aria-valuetext',fmt(c))}
+setInterval(()=>{if(!document.hidden)times()},250);
+
+/* ---------- services along the top ---------- */
+let servicesKey='';
+function drawServices(){const act=S.web[S.active]?.status==='Playing'?S.active:'',here=s=>!S.home&&(s.inside?S.all:!S.all&&s.id===S.svc),list=[BY.all,...SERVICES];
+  const key=list.map(s=>[ready(s.id),here(s),s.id===act]).join('|');if(key===servicesKey)return;servicesKey=key;const at=document.activeElement?.dataset?.svc;
+  $('#services').replaceChildren(...list.map(s=>h('button',{'data-svc':s.id,'aria-pressed':String(here(s)),title:s===BY.all?'One search in all your services':null,class:[(s===BY.all||ready(s.id))&&'ready',s.id===act&&'playing'].filter(Boolean).join(' '),style:{'--c':s.c},onclick:()=>pick(s.id)},h('i'),s.name)));
+  if(at)$(`[data-svc=${at}]`)?.focus()}
+function pick(id){S.svc=id;S.home=false;S.all=!!BY[id].inside;S.query='';$('#q').value=id==='all'?A.text:'';if(S.tab==='found')S.tab='discover';if(id==='all')A.at=0;show();if(id==='all')$('#q').focus()}
+
+/* ---------- pages ---------- */
+const put=(...e)=>$('#view').replaceChildren(...e.filter(Boolean));
+const btn=(t,f,main,extra={})=>h('button',{type:'button',class:'text'+(main?' main':''),onclick:f,...extra},t);
+const link=(t,f)=>h('button',{type:'button',class:'link',onclick:f},t);
+
+function show(){const svc=BY[S.svc];if(S.home||S.all||P?.id!==svc.id)closePane();drawServices();document.documentElement.style.setProperty('--accent',S.all&&!S.home?ALL:svc.c);
+  $('#tools').replaceChildren();$('#tabs').replaceChildren();$('#accounts').setAttribute('aria-pressed',String(S.home));
+  if(S.home)return accounts();
+  $('#q').placeholder=svc===BY.all?'Search all your services':`Search ${S.all?'Apple Music':svc.name}`;$('#q').setAttribute('aria-label',$('#q').placeholder);
+  if(svc===BY.all)return everywhere();
+  if(S.all)return allMusic();
+  $('#where').textContent=svc.name;
+  if(!ready(svc.id)){closePane();return put(h('ul',{class:'accounts one'},row(svc)))}
+  pane(svc)}
+
+/* ---------- a service's own page, shown here as a live picture; clicks and typing go to the real one ---------- */
+let P=null;
+function closePane(){if(!P)return;clearInterval(P.timer);P.size.disconnect();P.img.removeAttribute('src');P.box.remove();P=null;$('#view').classList.remove('paned')}
+function pane(svc){
+  const back=()=>tryIt(async()=>{const d=await post('/back',{service:svc.id});if(!d.moved)toast('This is the first page.')});
+  const tools=()=>$('#tools').replaceChildren(btn('← Back',back,false,{title:'The page before this one (Alt+←)'}),btn('↑ Top',()=>tryIt(()=>post('/top',{service:svc.id})),false,{title:'Up to the start of the list'}),btn(P?.bar?`Hide ${svc.name} controls`:`${svc.name} controls`,()=>tryIt(async()=>{const on=!P.bar;await post('/bar',{service:svc.id,on});if(P){P.bar=on;tools()}}),false,{title:'Its own player bar, with volume and more'}),btn('Home',()=>tryIt(()=>post('/web/open',{service:svc.id}))),btn('Reload',()=>{closePane();show()}));
+  if(P)return tools();
+  const img=h('img',{alt:`${svc.name}’s own page`,draggable:'false'}),note=h('p',{class:'note'},`Opening ${svc.name}…`),box=h('div',{id:'pane',tabindex:'0','aria-label':svc.name},img,note),mine=P={id:svc.id,box,img,note,todo:[],busy:false,held:false};
+  $('#view').classList.add('paned');put(box);tools();
+  let was='',wait;const draw=()=>{const w=Math.round(box.clientWidth),t=Math.round(box.clientHeight);if(P!==mine||w<50||was===w+'x'+t)return;was=w+'x'+t;img.src=`/view/${svc.id}?w=${w}&h=${t}&d=${Math.min(2,devicePixelRatio)}&n=${Date.now()}`};
+  img.onload=()=>note.remove();img.onerror=()=>{if(P===mine&&img.getAttribute('src')){was='';note.textContent=`${svc.name} did not open. Press Reload to try again.`;if(!note.isConnected)box.append(note)}};
+  mine.size=new ResizeObserver(()=>{clearTimeout(wait);wait=setTimeout(draw,150)});mine.size.observe(box);
+  // signed out: that is done in a normal window, so a password is never typed through here
+  const look=async()=>{if(document.hidden||mine.looking)return;mine.looking=true;try{const d=await post('/look',{service:svc.id});if(P!==mine)return;mine.out=d.out;if(!!d.bar!==!!mine.bar){mine.bar=d.bar;tools()}
+    if(d.out&&!mine.ask){mine.ask=h('div',{class:'card ask'},h('h3',{},`Sign in to ${svc.name}`),h('p',{},'It opens in a normal window. Sign in there, then come back and press Done.'),h('div',{class:'row'},btn('Sign in',()=>openLogin(svc.id),true)));box.append(mine.ask)}
+    else if(!d.out&&mine.ask){mine.ask.remove();mine.ask=null}}catch{}finally{mine.looking=false}};
+  mine.timer=setInterval(look,3000);look();
+  const flush=async()=>{if(mine.busy)return;mine.busy=true;while(mine.todo.length&&P===mine){try{await post('/touch',{service:svc.id,events:mine.todo.splice(0,100)})}catch(e){mine.todo=[];toast(e.message)}}mine.busy=false};
+  const send=e=>{if(mine.out)return;const last=mine.todo.at(-1);if(last&&last.do===e.do&&e.do==='move')mine.todo.pop();else if(last&&last.do===e.do&&e.do==='wheel'){e.dx+=last.dx;e.dy+=last.dy;mine.todo.pop()}mine.todo.push(e);flush()};
+  const at=e=>{const r=img.getBoundingClientRect();return{x:Math.round(e.clientX-r.left),y:Math.round(e.clientY-r.top)}};
+  img.onpointerdown=e=>{if(e.button===3){e.preventDefault();return back()}if(e.button)return;e.preventDefault();box.focus({focusVisible:false});img.setPointerCapture(e.pointerId);mine.held=true;const n=performance.now();mine.count=n-(mine.last||0)<400?(mine.count||1)+1:1;mine.last=n;send({do:'down',...at(e),held:true,count:mine.count})};
+  img.onpointermove=e=>send({do:'move',...at(e),held:mine.held});
+  img.onpointerup=img.onpointercancel=e=>{if(!mine.held)return;mine.held=false;send({do:'up',...at(e),held:true,count:mine.count})};
+  box.addEventListener('wheel',e=>{e.preventDefault();const k=e.deltaMode?32:1;send({do:'wheel',...at(e),dx:e.deltaX*k,dy:e.deltaY*k})},{passive:false});
+  box.addEventListener('keydown',e=>{if(e.target===box&&e.altKey&&e.key==='ArrowLeft'){e.preventDefault();return back()}if(e.target!==box||e.ctrlKey||e.altKey||e.metaKey)return;e.stopPropagation();if(e.key.length===1){e.preventDefault();send({do:'text',text:e.key})}else if(/^(Enter|Backspace|Escape|Delete|Home|End|PageUp|PageDown|Arrow\w+)$/.test(e.key)){e.preventDefault();send({do:'key',key:e.key,shift:e.shiftKey})}});
+  box.addEventListener('paste',e=>{e.preventDefault();const t=e.clipboardData.getData('text');if(t)send({do:'text',text:t})})}
+const paneFind=()=>tryIt(async()=>{const d=await post('/look/for',{service:S.svc,text:S.query});P?.box.focus({focusVisible:false});if(!d.typed)toast('Its search page is open. Click the search box there and type.')});
+
+/* ---------- all music: one search, suggestions and the queue ---------- */
+async function suggest(){if(S.you)return;const mine=S.you={rows:[],recent:[],busy:true};try{const d=await post('/suggest');if(S.you===mine)S.you=d}catch(e){if(S.you===mine)S.you={rows:[],recent:[]};toast(e.message)}if(S.all&&!S.home&&S.tab==='you')show()}
+const queue=(action,more={})=>tryIt(()=>post('/queue',{action,...more}));
+const best=r=>r.versions.find(v=>ready(v.service))||r.versions[0];
+const pickFrom=(rows,i,v)=>{const from=Math.max(0,i-20);return queue('play',{items:rows.slice(from,from+200).map((r,n)=>n+from===i&&v?v:best(r)),at:i-from})};
+function songRow(v,on,play,...more){return h('li',{class:'hit'},h('button',{type:'button',class:'song'+(on?' on':''),onclick:play},cover(v.art,v.title),h('span',{class:'n'},h('b',{},v.title),h('span',{},v.artist)),h('span',{class:'al'},v.album),h('time',{},v.length?fmt(v.length):'')),...more)}
+const chip=(v,f,on,add)=>h(f?'button':'span',{type:f?'button':null,class:'chip'+(on?' on':''),style:{'--c':BY[v.service].c},title:f?`${add?'Add the one from':'Play on'} ${BY[v.service].name}`:null,onclick:f},h('i'),(add?'+ ':on?'Playing on ':'')+BY[v.service].name);
+let adding=null;  // the row whose service is being chosen for the queue
+const addSong=v=>{adding=null;return queue('add',{item:v}).then(d=>d&&toast(`Added “${v.title}” from ${BY[v.service].name}. It’s coming up in the queue.`))};
+function songs(rows,top=rows.length,mixed=false){const now=S.q.state!=='idle'&&S.q.items[S.q.at];
+  return h('ul',{class:'hits'},...rows.slice(0,top).map((r,i)=>{const v=best(r),on=now&&r.versions.some(x=>x.service===now.service&&x.id===now.id);
+    return songRow(v,on,()=>pickFrom(rows,i),
+      mixed&&h('span',{class:'from'},...r.versions.map(x=>adding===r?chip(x,()=>{addSong(x);show()},false,true):chip(x,()=>pickFrom(rows,i,x),now&&x.service===now.service&&x.id===now.id))),
+      h('button',{type:'button',class:'text add',title:'Add to the queue',onclick:()=>{if(adding===r)adding=null;else if(mixed&&r.versions.length>1)adding=r;else return addSong(v);show()}},adding===r?'Cancel':'Add'))}))}
+/* ---------- Apple Music: discover, search and the user's own library, read when a tab is opened ---------- */
+const LIB={discover:'Discover',playlists:'My playlists',albums:'My albums',songs:'My songs'};
+async function lib(what,id='',more=false){const key=what+id,was=S.lib[key];if(was?.busy||was&&!more)return;
+  const mine=S.lib[key]={groups:was?.groups||[],next:null,busy:true,every:was?.every};
+  try{const d=await post('/library',{what,id,offset:more?was.next:0});if(S.lib[key]!==mine)return;
+    // more of a list goes on the end of the part it belongs to
+    if(more)for(const g of d.groups){const into=mine.groups.find(x=>x.songs===g.songs);into?into.rows.push(...g.rows):mine.groups.push(g)}else mine.groups=d.groups;
+    Object.assign(mine,{next:d.next,busy:false})}
+  catch(e){if(S.lib[key]!==mine)return;Object.assign(mine,{busy:false,error:e.message,next:more?was.next:null})}
+  if(S.all&&!S.home)show()}
+const wrap=rows=>rows.map(v=>({versions:[v]}));
+const mix=a=>{a=[...a];for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
+const openList=r=>{S.open.push({what:r.open,id:r.id,name:r.name});show();$('#view').scrollTop=0};
+const tiles=rows=>h('div',{class:'tiles'},...rows.map(r=>h('button',{type:'button',class:'tile'+(r.open==='artist'?' artist':''),onclick:()=>openList(r)},cover(sized(r.art,400),r.name),h('b',{},r.name),h('span',{},r.artist))));
+function more(what,id,d){const none=!d.groups.length;return d.busy?h('p',{class:'note'},none?'Asking Apple Music. The first time can take half a minute…':'Getting more…')
+  :h('div',{},d.error&&h('p',{class:'note',role:'alert'},d.error),d.error&&none?h('p',{class:'fine'},btn('Try again',()=>{delete S.lib[what+id];show()})):d.next!=null&&h('p',{class:'fine'},btn(what==='search'?'More songs':'Show more',()=>{lib(what,id,true);show()})))}
+function applePage(){const open=S.open.at(-1),what=open?open.what:S.tab==='found'?'search':S.tab,id=open?open.id:what==='search'?S.query:'';lib(what,id);const d=S.lib[what+id];
+  const all=d.groups.filter(g=>g.songs).flatMap(g=>g.rows),mixed=what==='discover'||what==='search',go=rows=>pickFrom(wrap(rows),0);
+  if(open)$('#where').textContent=open.name;
+  $('#tools').replaceChildren(...(all.length&&!mixed?[...(open?[btn('Play',()=>go(all),true)]:[]),btn('Shuffle',()=>go(mix(all)))]:[]),
+    open?btn('Back',()=>{S.open.pop();show()}):what==='search'?'':btn('Refresh',()=>{delete S.lib[what];show()}));
+  const at=$('#view').scrollTop,flat=!mixed&&what!=='artist',foot=more(what,id,d),parts=d.groups.map(g=>{const few=what==='search'&&g.songs&&!d.every&&g.rows.length>5,body=g.songs?songs(wrap(g.rows),few?5:undefined):tiles(g.rows);
+    return flat?body:h('div',{class:'shelf'},g.title&&h('h3',{},g.title),body,few?h('p',{class:'fine'},btn('More songs',()=>{d.every=true;show()})):what==='search'&&g.songs&&foot)});
+  put(...parts,!d.groups.length&&!d.busy&&!d.error&&h('p',{class:'note'},what==='search'?`Nothing found for “${id}”.`:open?'Nothing in here that Nightdeck can play.':LIB[what]&&what!=='discover'?`No ${what} in your library yet.`:'Nothing to show right now.'),
+    !(what==='search'&&d.groups.some(g=>g.songs))&&foot);
+  $('#view').scrollTop=at}
+
+// Queues with a name. K.name: the name being typed, or null; K.same: that name is taken; K.out: the one about to be deleted.
+const K={list:[],name:null,same:false,out:null};
+const saved=(action,more={})=>tryIt(async()=>{const d=await post('/saved',{action,...more});K.list=d.queues;return d});
+const many=n=>`${n} song${n===1?'':'s'}`;
+async function saveQueue(replace){const name=(K.name||'').trim();if(!name)return $('#qname')?.focus();const d=await saved('save',{name,replace});if(!d)return;
+  if(d.done){K.name=null;K.same=false;toast(`Saved “${name}”.`)}else K.same=true;show()}
+function saveForm(){if(K.name==null)return null;const f=h('form',{class:'savebox',onsubmit:e=>{e.preventDefault();saveQueue(K.same)}},
+  h('input',{id:'qname',maxlength:'80',autocomplete:'off',placeholder:'Name, like Friday night','aria-label':'Name for this queue',oninput:e=>{K.name=e.target.value;if(K.same){K.same=false;show()}}}),
+  h('button',{class:'text main'},K.same?'Replace it':'Save'),btn('Cancel',()=>{K.name=null;K.same=false;show()}),K.same&&h('span',{role:'alert'},'You already have a queue with that name.'));
+  f.firstChild.value=K.name;return f}
+function savedRow(q){const n=q.name,out=K.out===n;return h('li',{class:'saved'},h('span',{class:'n'},h('b',{},n),h('span',{},out?'Delete this saved queue?':many(q.songs))),h('span',{class:'from'},...q.services.map(x=>chip({service:x}))),
+  h('span',{class:'acts'},...(out?[btn('Delete',()=>{K.out=null;saved('delete',{name:n}).then(d=>{if(d)toast(`Deleted “${n}”.`);show()})},true),btn('Keep',()=>{K.out=null;show()})]
+    :[btn('Play',()=>saved('play',{name:n}),true,{title:'Takes the place of the queue you have now'}),btn('Delete',()=>{K.out=n;show()})])))}
+const goOn=()=>queue('jump',{at:Math.max(0,S.q.at)});
+const waiting=()=>!playing()&&S.q.state==='idle'&&S.q.items.length>0;  // the queue from last time, or one that was stopped
+function queuePage(){const mixed=new Set(S.q.items.map(v=>v.service)).size>1,typing=document.activeElement?.id==='qname'?document.activeElement.selectionStart:null,fresh=K.name!=null&&!$('#qname');
+  $('#tools').replaceChildren(...(waiting()?[btn('Continue',goOn,true)]:[]),...(S.q.items.length&&K.name==null?[btn('Save this queue',()=>{K.name='';show()})]:[]),btn(`Smooth transitions: ${S.q.smooth?'on':'off'}`,()=>queue('smooth',{on:!S.q.smooth})),S.q.items.length?btn('Clear the queue',()=>queue('clear')):'');
+  put(S.q.items.length&&saveForm(),
+    S.q.items.length?h('ul',{class:'hits'},...S.q.items.map((v,i)=>songRow(v,i===S.q.at,()=>queue('jump',{at:i}),(mixed||v.mine)&&h('span',{class:'from'},v.mine&&i>S.q.at&&h('span',{class:'own'},'Added by you'),chip(v,null,i===S.q.at&&S.q.state==='on')),i===S.q.at?h('span',{class:'add'}):h('button',{type:'button',class:'text add',onclick:()=>queue('remove',{at:i})},'Remove')))):h('p',{class:'note'},'Nothing in the queue. Play a song from a search and the rest of the list follows it, or press Add on the songs you want.'),
+    K.list.length&&h('div',{class:'shelf saves'},h('h3',{},'Saved queues'),h('ul',{class:'hits'},...K.list.map(savedRow))));
+  if(typing!=null||fresh){const q=$('#qname');if(q){q.focus();if(typing!=null)q.setSelectionRange(typing,typing)}}}
+
+/* ---------- all: one search in every service that is set up, with copies of a song in one row ---------- */
+const A={text:'',rows:[],found:{},busy:new Set(),failed:[],fixed:false,at:0};
+const plain=t=>t.toLowerCase().normalize('NFKD').replace(/[^\p{L}\p{N}_]+/gu,'');
+const same=v=>plain(v.title.replace(/\s*[(\[](feat|ft|with)\b[^)\]]*[)\]]/gi,''))+'|'+plain(v.artist.split(/,|&| feat\.? | x /i)[0]);
+// A turn from each service at a time. Rows that are already there stay where they are.
+function merge(rows,lists){const seen=new Map(rows.map(r=>[same(r.versions[0]),r]));
+  for(let i=0;lists.some(l=>i<l.length);i++)for(const v of lists.map(l=>l[i]).filter(Boolean)){let r=seen.get(same(v));if(!r){seen.set(same(v),r={versions:[]});rows.push(r)}
+    if(!r.versions.some(x=>x.service===v.service)){r.versions.push(v);r.versions.sort((a,b)=>SEEK.indexOf(a.service)-SEEK.indexOf(b.service))}}
+  return rows}
+function searchAll(text){const ask=SEEK.filter(ready),mine=A.found={};Object.assign(A,{text,rows:[],busy:new Set(ask),failed:[],fixed:false,at:0});
+  // the quick ones are mixed; after that nothing moves under the pointer, and later finds go below or join their row
+  setTimeout(()=>{if(A.found===mine)A.fixed=A.rows.length>0},2000);
+  for(const service of ask)post('/search',{service,text}).then(d=>{if(A.found!==mine)return;mine[service]=d.songs;A.rows=A.fixed?merge(A.rows,[d.songs]):merge([],SEEK.map(x=>mine[x]||[]))},e=>{if(A.found===mine)A.failed.push(e.message)})
+    .finally(()=>{if(A.found!==mine)return;A.busy.delete(service);if(S.svc==='all'&&!S.home)show()})}
+function everywhere(){const v=$('#view'),names=l=>l.map(x=>BY[x].name).join(', '),not=SEEK.filter(x=>!ready(x)),at=v.scrollTop;
+  $('#where').textContent=A.text&&A.at===0?`“${A.text}”`:'All';
+  $('#tabs').replaceChildren(...[['Search results',0],[`Queue${S.q.items.length?` (${S.q.items.length})`:''}`,1]].map(([n,i])=>h('button',{type:'button',role:'tab','aria-selected':String(A.at===i),onclick:()=>{A.at=i;show();v.scrollTop=0}},n)));
+  if(A.at===1){queuePage();v.scrollTop=at;return}
+  put(A.text?(A.rows.length?songs(A.rows,undefined,true):!A.busy.size&&h('p',{class:'note'},SEEK.some(ready)?`Nothing found for “${A.text}”.`:'Set up a service first.')):h('p',{class:'note'},`Type a song or artist at the top. It searches ${names(SEEK.filter(ready))||'the services you set up'} at once.`),
+    A.busy.size&&h('p',{class:A.rows.length?'fine':'note',role:'status'},`Asking ${names([...A.busy])}…`),...A.failed.map(t=>h('p',{class:'fine',role:'alert'},t)),
+    not.length&&h('p',{class:'fine'},'Not searched until set up: ',...not.flatMap((x,i)=>[i?', ':'',link(BY[x].name,()=>pick(x))])));
+  v.scrollTop=at}
+
+function allMusic(){const tabs=[...Object.entries(LIB),['you','Played lately'],...(S.query?[['found','Search results']]:[]),['queue',`Queue${S.q.items.length?` (${S.q.items.length})`:''}`]];
+  $('#where').textContent='Apple Music';
+  $('#tabs').replaceChildren(...tabs.map(([id,name])=>h('button',{type:'button',role:'tab','aria-selected':String(S.tab===id),onclick:()=>{S.tab=id;S.open=[];show();$('#view').scrollTop=0}},name)));
+  if(LIB[S.tab]||S.tab==='found')return ready('applemusic')||S.tab==='found'?applePage():put(h('ul',{class:'accounts one'},row(BY.applemusic)));
+  if(S.tab==='queue')return queuePage();
+  suggest();const y=S.you;
+  if(y.recent.length)$('#tools').replaceChildren(btn('Forget what I played',()=>tryIt(async()=>{await post('/forget');S.you=null;show()})));
+  put(y.rows.length&&h('div',{class:'shelf'},h('h3',{},'Suggested from what you play'),songs(y.rows)),y.recent.length&&h('div',{class:'shelf'},h('h3',{},'Songs you played here'),songs(y.recent)),
+    !y.rows.length&&!y.recent.length&&h('p',{class:'note'},y.busy?'One moment…':'Search for a song at the top to start.'))}
+
+/* ---------- accounts: every sign-in on one page ---------- */
+const G={ask:null,out:null,error:{},tour:null};  // who we ask "are you in?", who may be signed out, who is next
+const redraw=()=>{drawServices();show()};
+function row(s){const id=s.id,on=ready(id),ask=G.ask===id,acts=[],extra=[];let line;
+  const out=()=>extra.push(link('Sign out',()=>{G.out=id;redraw()}));
+  if(ask){line=`Sign in on the ${s.name} window, then come back and press Done. That window then closes.`;acts.push(btn('Done',()=>webDone(id),true),btn('Open it again',()=>openLogin(id)))}
+  else if(G.out===id){line=`Sign out and delete the saved ${s.name} sign-in from this computer?`;acts.push(btn('Sign out',()=>signOut(id),true),btn('Keep',()=>{G.out=null;redraw()}))}
+  else if(on){line='Ready. Plays right here in Nightdeck';acts.push(btn('Open',()=>pick(id)));extra.push(link('Sign in again',()=>openLogin(id)));out()}
+  else{line=s.about;if(s.free)acts.push(btn('No account',()=>webDone(id),false,{title:`Use ${s.name} without signing in`}));acts.push(btn('Sign in',()=>openLogin(id),true));if(S.disk.includes(id)){line='You may still be signed in from last time';out()}}
+  return h('li',{'data-row':id,class:[on&&'ready',ask&&'now'].filter(Boolean).join(' '),style:{'--c':s.c}},h('i'),h('div',{class:'who'},h('b',{},s.name),h('span',{},line),G.error[id]&&h('span',{class:'bad',role:'alert'},G.error[id]),extra.length?h('div',{class:'extra'},...extra):null),h('div',{class:'acts'},...acts))}
+function accounts(){const left=SERVICES.filter(s=>!ready(s.id)),none=left.length===SERVICES.length;
+  $('#where').textContent=none?'Welcome. Let’s connect your music':'Accounts';
+  $('#tools').replaceChildren(...(G.tour?[btn('Skip this one',()=>{G.ask=null;G.tour.shift();step()}),btn('Stop',()=>{G.tour=G.ask=null;redraw()})]:left.length>1&&!G.ask?[btn(none?'Set up all six':`Set up the other ${left.length}`,()=>{G.tour=left.map(s=>s.id);step()},true)]:[]));
+  put(h('ul',{class:'accounts'},...SERVICES.map(row)),h('p',{class:'fine'},'You type your password on each service’s own page, and your browser keeps the sign-in. Nightdeck never sees either.'));
+  if(G.ask)$(`[data-row=${G.ask}]`)?.scrollIntoView({block:'nearest'})}
+async function openLogin(id){delete G.error[id];try{know(await post('/web/open',{service:id,login:true}));G.ask=id}catch(e){G.error[id]=e.message;G.tour=null}S.home=true;redraw()}
+async function webDone(id){G.ask=null;try{know(await post('/ready',{service:id}));toast(`${BY[id].name} is ready.`);if(BY[id].inside){S.lib={};S.open=[];S.tab='discover'}if(!G.tour)pick(id)}catch(e){G.error[id]=e.message}redraw();if(G.tour?.[0]===id){G.tour.shift();step()}}
+async function signOut(id){G.out=null;try{know(await post('/signout',{service:id}));if(BY[id].inside){S.lib={};S.open=[]}web({service:id,open:false});toast(`Signed out of ${BY[id].name}.`)}catch(e){G.error[id]=e.message}redraw()}
+function step(){const id=G.tour[0];if(id)return openLogin(id);G.tour=null;toast('All done. Pick a service at the top.');redraw()}
+$('#find').addEventListener('submit',e=>{e.preventDefault();S.query=$('#q').value.trim();S.home=false;if(S.svc==='all'){if(S.query)searchAll(S.query);A.at=0;show();$('#view').scrollTop=0;return}if(!S.all){show();if(S.query&&ready(S.svc))paneFind();return}S.open=[];S.tab=S.query?'found':'discover';show();$('#view').scrollTop=0});
+
+/* ---------- controls ---------- */
+const set=(s,icon,label,f)=>{const b=$(s);b.innerHTML=icon;b.setAttribute('aria-label',label);b.title=label;b.onclick=f};
+for(const x of['b','f']){set(`#${x}play`,ICON.play,'Play',()=>waiting()?goOn():command('toggle'));set(`#${x}next`,ICON.next,'Next song',()=>command('next'));set(`#${x}prev`,ICON.prev,'Previous song',()=>command('previous'))}
+set('#fclose',ICON.down,'Close the big player',()=>full(false));
+const jump=d=>{const p=playing();if(p?.seek)command('seek',Math.max(0,Math.min(p.dur-1000,p.pos+d)))};
+set('#fback',ICON.back+'<b>15</b>','Back 15 seconds',()=>jump(-15000));set('#ffwd',ICON.fwd+'<b>15</b>','Forward 15 seconds',()=>jump(15000));
+$('#now').onclick=$('#big').onclick=()=>full(true);
+$('#bseek').oninput=()=>{dragging=$('#bseek').value/1000*(playing()?.dur||0);times()};
+const drop=()=>{const at=dragging;if(at==null)return;command('seek',at).finally(()=>setTimeout(()=>{dragging=null;times()},250))};
+$('#bseek').onchange=()=>{drop();$('#bseek').blur()};
+const fs=$('#fseek'),fat=e=>{const r=fs.getBoundingClientRect();dragging=Math.max(0,Math.min(1,(e.clientX-r.left)/r.width))*(playing()?.dur||0);times()};
+fs.onpointerdown=e=>{if(!playing()?.seek)return;fs.setPointerCapture(e.pointerId);fat(e);fs.onpointermove=fat};fs.onpointerup=fs.onpointercancel=()=>{fs.onpointermove=null;drop()};
+function full(on){$('#full').classList.toggle('hidden',!on);document.body.classList.toggle('full',on);(on?$('#fplay'):$('#big')).focus({focusVisible:false});lights()}
+document.addEventListener('keydown',e=>{const box=/^(INPUT|SELECT)$/.test(e.target.tagName)&&e.target.type!=='range',btn=e.target.tagName==='BUTTON';if(box||e.ctrlKey||e.altKey||e.metaKey)return;
+  if(e.key==='Escape')full(false);else if(e.key===' '&&!btn){e.preventDefault();waiting()?goOn():command('toggle')}else if(e.key==='ArrowLeft'&&e.target.type!=='range')jump(-15000);else if(e.key==='ArrowRight'&&e.target.type!=='range')jump(15000);else if(e.key==='/'){e.preventDefault();full(false);$('#q').focus()}});
+
+/* ---------- the club ---------- */
+const FOLLOW=false;  // the lights only float; true lets them glow with the music again, with their button in the big player
+document.body.classList.toggle('floatonly',!FOLLOW);
+const calm=matchMedia('(prefers-reduced-motion:reduce)');
+const banks=[0,1,2].map(()=>h('div',{class:'bank'})),washes=[h('div',{class:'wash w1'}),h('div',{class:'wash w2'})];
+(()=>{const L=$('#club'),R=(a,b)=>a+Math.random()*(b-a),cols=['#ffcf7a','#ffb347','#ff6ac1','#c38bff','#fff1c4','#ff8f5a'];
+  L.append(h('div',{class:'haze'}),h('div',{class:'haze h2'}));
+  for(let i=0;i<40;i++){const z=R(18,140),b=z>90?0:z>50?1:2;banks[b].append(h('div',{class:'orb',style:{left:R(-5,100)+'%',top:R(-5,100)+'%',width:z+'px',height:z+'px','--c':cols[i%cols.length],filter:`blur(${z>80?R(6,14):R(1,5)}px)`,opacity:R(.25,.8),animationDuration:R(14,30)+'s',animationDelay:-R(0,30)+'s'}}))}
+  for(let i=0;i<28;i++)banks[2].append(h('div',{class:'spark',style:{left:R(0,100)+'%',top:R(0,60)+'%',animationDelay:-R(0,4)+'s',animationDuration:R(2,5)+'s'}}));
+  L.append(...banks,...washes,h('div',{class:'vignette'}),h('div',{class:'shade'}))})();
+let react=store.get('react','1')==='1',target=[0,0,0],level=[0,0,0],loop=0,asked=null;
+function lights(){const on=FOLLOW&&react&&!calm.matches&&!document.hidden&&!!playing()?.on;$('#flights').textContent=react?'Lights: follow the music':'Lights: drifting';$('#flights').title='Switch how the lights move';
+  document.body.classList.toggle('hiddenpage',document.hidden);
+  if(on!==asked){asked=on;post('/levels',{on}).catch(()=>{asked=null})}
+  if(on&&!loop)loop=requestAnimationFrame(beat);if(!on)target=[0,0,0]}
+function beat(){let live=!!asked;
+  for(let i=0;i<3;i++){const t=target[i];level[i]+=(t-level[i])*(t>level[i]?.5:.09);if(level[i]>.004)live=true}
+  const[b,m,t]=level,base=asked?.5:1;  // dim between beats so a beat has somewhere to go
+  banks[0].style.opacity=Math.min(1,base+b*.6);banks[1].style.opacity=Math.min(1,base+m*.6);banks[2].style.opacity=Math.min(1,base+t*.7);
+  banks[0].style.transform=`scale(${1+b*.035})`;washes[0].style.opacity=.26+b*.44;washes[1].style.opacity=.26+(b*.6+m*.4)*.44;
+  if(live)loop=requestAnimationFrame(beat);else{loop=0;for(const x of[...banks,...washes]){x.style.opacity='';x.style.transform=''}}}
+$('#flights').onclick=()=>{react=!react;store.set('react',react?'1':'0');lights()};
+document.addEventListener('visibilitychange',lights);calm.addEventListener('change',lights);
+
+/* ---------- live updates ---------- */
+const ev=new EventSource('/events'),on=(n,f)=>ev.addEventListener(n,e=>f(JSON.parse(e.data)));
+function web(w){const id=w.service,was=S.web[id];
+  if(!w.open){delete S.web[id];if(S.active===id)S.active=Object.keys(S.web)[0]||''}
+  else{S.web[id]={...w,at:performance.now()};if(!S.active||w.status==='Playing'&&was?.status!=='Playing')S.active=id}
+  if(!!was!==!!w.open&&(S.home||S.svc===id))show();paint()}
+on('queue',d=>{S.q=d;if(d.note)toast(d.note);if(d.state==='on')S.you=null;if(!S.home&&(S.all?S.tab!=='you':S.svc==='all'))show();paint()});
+on('hello',d=>{S.q=d.queue;K.list=d.saved_queues;asked=null;S.web={};S.active='';know(d);for(const w of d.web)web(w);if(!S.asked){S.asked=true;if(!SERVICES.some(s=>ready(s.id)))S.home=true}show();paint()});
+on('web',web);on('l',l=>{target=l});
+$('#accounts').onclick=()=>{S.home=!S.home;show()};
+ev.onerror=()=>{$('#bsub').textContent='Nightdeck stopped. Start it again from the app menu.'};
+show();paint();
