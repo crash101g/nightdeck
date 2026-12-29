@@ -6,12 +6,25 @@
 SoundCloud and Amazon Music at once, drag songs from any of them into one queue, and press play. The same search finds
 SiriusXM channels too. Free and open source, for Linux.
 
+**New: take the mic.** Scrolling lyrics for songs from any service, an experimental karaoke mode that turns the singer down, and
+an optional AI that takes most of the vocals out of most songs. The AI runs on your own computer: no cloud and no graphics card.
+
+<img src="docs/lyrics.webp" alt="The big player with scrolling lyrics beside the album art, the line being sung lit, and karaoke with AI voice removal switched on">
+
 **[See the project page](https://crash101g.github.io/nightdeck/)** · [Roadmap](ROADMAP.md)
 
 > **Under development.** This is an early test version that changes often and can break when a music service changes its
 > website. It is built with Claude Code for personal use, and shared as it is.
 
 ## What it does
+
+**Sing it**
+- **Scrolling lyrics.** Press Lyrics in the big player, whichever service the song comes from. The line being sung lights up.
+  They come from [LRCLIB](https://lrclib.net), a free public library, so rare songs and remixes may have none.
+- **Experimental karaoke.** One button turns the singer down while the lyrics roll, and a slider sets how much voice to keep.
+- **Local AI voice removal.** Add [Spleeter](https://github.com/deezer/spleeter), a small, free model by Deezer, with one button.
+  It takes out more of the singer than the simple version and keeps more of the music. Nothing is recorded or sent anywhere.
+  [What it needs](#karaoke-in-detail)
 
 **Find it**
 - **One search that digs deep.** Type once and five services answer, with up to 100 songs each and as many as 200 from Apple
@@ -30,17 +43,6 @@ SiriusXM channels too. Free and open source, for Linux.
 **Play it**
 - **One player.** The same controls for every service, and it always says where a song is playing from.
 - **A big player for late evenings**, with large album art and slowly floating lights.
-- **Lyrics that follow the music.** Press Lyrics in the big player, whichever service the song comes from. The line being sung
-  lights up. They come from [LRCLIB](https://lrclib.net), a free public library, so rare songs and remixes may have none.
-- **Karaoke, an experiment.** Turns the singer down while the lyrics roll, with a slider for how much voice to keep. It takes
-  out what is in the middle of the sound, so results differ from song to song: echo and backing singers can stay, some
-  instruments get quieter, and mono recordings don't work. It needs PipeWire, and nothing is recorded.
-- **Better karaoke with a small AI, if you want it.** [Spleeter](https://github.com/deezer/spleeter), a free model by Deezer,
-  takes out more of the singer and keeps more of the music. It runs on your own computer: no graphics card, and no music is
-  sent anywhere. It is off until you press **Better voice removal…** under the Singer slider. That downloads about 120 MB from
-  PyPI and GitHub, checks every file, and tests if your computer is fast enough. It needs a 64-bit Intel or AMD processor with
-  4 cores, 8 GB of memory and Python 3.12 to 3.14, and takes about 210 MB of disk space. Pause and skip are heard a little over
-  half a second late while it is on. If it can't keep up, the simple version takes over.
 - **Smooth transitions.** Apple Music songs can blend into each other. You switch it on in the queue.
 - **One window.** Each service's own site opens inside Nightdeck, with Back, Top, Home and Reload where you need them. A
   normal browser window opens only when you sign in.
@@ -48,8 +50,6 @@ SiriusXM channels too. Free and open source, for Linux.
 <img src="docs/search.webp" alt="One search with results from five services. Each service that has a song has a button to play it and one to queue it">
 
 <img src="docs/queue.webp" alt="Dragging a song to a new place in a queue with songs from four services">
-
-<img src="docs/lyrics.webp" alt="The big player with lyrics beside the album art, the line being sung lit, and a slider for the singer under the controls">
 
 *The songs, artists and lyrics in these pictures are made up.*
 
@@ -68,6 +68,18 @@ SiriusXM channels too. Free and open source, for Linux.
 - It doesn't give you music you don't already have access to. You need your own account or subscription for each service.
 - It doesn't remove ads or get around a plan's limits.
 - There is a short silence when the next song is on another service.
+
+## Karaoke in detail
+
+Karaoke needs PipeWire. How well it works differs from song to song.
+
+- **The simple version** takes out what is in the middle of the sound. Echo and backing singers can stay, some instruments get
+  quieter, and mono recordings don't work.
+- **The AI version** is off until you press **Better voice removal…** under the Singer slider. That downloads about 120 MB from
+  PyPI and GitHub, checks every file, and tests if your computer is fast enough. It needs a 64-bit Intel or AMD processor with 4
+  cores, 8 GB of memory and Python 3.12 to 3.14, and takes about 210 MB of disk space. In a test with three songs it took the
+  voice down by 13 to 17 dB, against 4 to 11 dB for the simple version, measured against a larger AI. Traces of the voice can
+  stay. Pause and skip are heard a little over half a second late. If it can't keep up, the simple version takes over.
 
 ## Where this is going
 
