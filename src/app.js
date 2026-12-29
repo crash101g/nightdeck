@@ -62,7 +62,7 @@ function paint(){
 let dragging=null;
 function times(){const p=playing(),d=p?.dur||0,c=dragging??(p?.pos||0),f=d?Math.min(1,c/d):0;
   $('#ffill').style.width=f*100+'%';$('#fknob').style.left=f*100+'%';for(const x of['#bcur','#fcur'])$(x).textContent=fmt(c);for(const x of['#bdur','#fdur'])$(x).textContent=p&&!d&&BY[p.from].live?'Live':fmt(d);
-  if(dragging==null||document.activeElement!==$('#bseek'))$('#bseek').value=f*1000;$('#fseek').setAttribute('aria-valuemax',Math.round(d/1000));$('#fseek').setAttribute('aria-valuenow',Math.round(c/1000));$('#fseek').setAttribute('aria-valuetext',fmt(c));sing(c)}
+  if(dragging==null||document.activeElement!==$('#bseek'))$('#bseek').value=f*1000;$('#fseek').setAttribute('aria-valuemax',Math.round(d/1000));$('#fseek').setAttribute('aria-valuenow',Math.round(c/1000));$('#fseek').setAttribute('aria-valuetext',fmt(c));sing(c-(KA.on&&KA.delay||0))}
 setInterval(()=>{if(!document.hidden)times()},250);
 
 /* ---------- lyrics, in the big player ---------- */
@@ -360,15 +360,25 @@ $('#bseek').onchange=()=>{drop();$('#bseek').blur()};
 const fs=$('#fseek'),fat=e=>{const r=fs.getBoundingClientRect();dragging=Math.max(0,Math.min(1,(e.clientX-r.left)/r.width))*(playing()?.dur||0);times()};
 fs.onpointerdown=e=>{if(!playing()?.seek)return;fs.setPointerCapture(e.pointerId);fat(e);fs.onpointermove=fat};fs.onpointerup=fs.onpointercancel=()=>{fs.onpointermove=null;drop()};
 // Karaoke, an experiment: Nightdeck turns down what is in the middle of the sound, which is mostly the singer.
-const KA={on:false,voice:0,busy:false,timer:0};
-function karaoke(){$('#fkaraoke').setAttribute('aria-pressed',String(KA.on));$('#fkaraoke').disabled=KA.busy;$('#fvoice').hidden=!KA.on;$('#fvoice input').value=KA.voice;$('#fvoice output').textContent=KA.voice?KA.voice+'%':'Off'}
+const KA={on:false,voice:0,busy:false,timer:0,delay:0,ai:{}};
+function karaoke(){$('#fkaraoke').setAttribute('aria-pressed',String(KA.on));$('#fkaraoke').disabled=KA.busy;$('#fvoice').hidden=!KA.on;$('#fvoice input').value=KA.voice;$('#fvoice output').textContent=KA.voice?KA.voice+'%':'Off';
+  const a=KA.ai;$('#fai').hidden=!KA.on;$('#fai').textContent=a.doing==='download'?`Downloading… ${a.part}%`:a.doing==='unpack'?'Unpacking…':a.doing?'Testing…':a.use?'AI voice removal: on':a.installed?'AI voice removal: off':'Better voice removal…';if($('#ai').open)drawAi()}
+const ai=what=>tryIt(async()=>{Object.assign(KA,await post('/karaoke/ai',{do:what}));karaoke()});
+function drawAi(){const a=KA.ai,box=$('#ai'),p=(t,c='')=>h('p',{class:c},t),close=btn('Close',()=>box.close()),was=document.activeElement?.closest?.('#ai')&&document.activeElement.textContent;
+  const [say,does]=a.doing?[[p(a.doing==='download'?`Downloading: ${a.part}%. You can close this, it goes on by itself.`:a.doing==='unpack'?'Downloaded. Unpacking it, which takes about half a minute.':'Testing how fast this computer is. This takes a few seconds.'),a.doing==='download'?h('progress',{max:100,value:a.part,'aria-label':'Download'}):h('progress',{'aria-label':'Working'})],[a.doing==='download'&&btn('Stop the download',()=>ai('stop')),close]]
+    :a.installed?[[p(a.use?'On. The AI picks out the singer and turns them down.':'Off. Karaoke uses the simple voice removal.'),p('With the AI, pause and skip are heard about a second later while karaoke is on.')],[btn(a.use?'Turn off':'Turn on',()=>ai(a.use?'off':'on'),true),btn('Remove it',()=>ai('remove')),close]]
+    :a.no?[[p('A small AI can take out the singer better, but not on this computer.'),p(a.no),p('Karaoke still works with the simple voice removal.')],[close]]
+    :[[p('A small, free AI (Spleeter, by Deezer) takes out more of the singer and keeps more of the music. It is optional.'),p('It downloads about 120 MB, takes about 210 MB of disk space, and uses about 250 MB of memory while karaoke is on. Nightdeck then tests if this computer is fast enough.'),p('It runs on this computer. Your music is not recorded or sent anywhere.')],[btn('Download and test',()=>ai('install'),true),btn('Not now',()=>box.close())]];
+  if(a.error)say.unshift(p(a.error,'bad'));box.replaceChildren(h('h2',{id:'aititle'},'Better voice removal'),...say,h('div',{class:'does'},...does.filter(Boolean)));
+  if(box.open){const b=[...box.querySelectorAll('button')];(b.find(x=>x.textContent===was)||b.at(-1)).focus({focusVisible:false})}}
+$('#fai').onclick=()=>{drawAi();$('#ai').showModal()};
 $('#fkaraoke').onclick=()=>tryIt(async()=>{KA.busy=true;karaoke();try{Object.assign(KA,await post('/karaoke',{on:!KA.on,voice:KA.voice}));if(KA.on&&!L.open){L.open=true;lyrics()}}finally{KA.busy=false;karaoke();$('#fkaraoke').focus({focusVisible:false})}});
 $('#fvoice input').oninput=e=>{KA.voice=+e.target.value;karaoke();clearTimeout(KA.timer);KA.timer=setTimeout(()=>tryIt(()=>post('/karaoke',{on:KA.on,voice:KA.voice})),120)};
 addEventListener('resize',()=>{L.hands=1});  // long ago: the line goes back to the middle
 $('#flyrics').onclick=()=>{L.open=!L.open;lyrics();times()};
 for(const t of ['wheel','touchmove','keydown','pointerdown'])$('#fwords').addEventListener(t,()=>{L.hands=performance.now()},{passive:true});
 function full(on){$('#full').classList.toggle('hidden',!on);document.body.classList.toggle('full',on);lyrics();(on?$('#fplay'):$('#big')).focus({focusVisible:false});lights()}
-document.addEventListener('keydown',e=>{const box=/^(INPUT|SELECT)$/.test(e.target.tagName)&&e.target.type!=='range',btn=e.target.tagName==='BUTTON';if(box||e.ctrlKey||e.altKey||e.metaKey)return;
+document.addEventListener('keydown',e=>{if($('#ai').open)return;const box=/^(INPUT|SELECT)$/.test(e.target.tagName)&&e.target.type!=='range',btn=e.target.tagName==='BUTTON';if(box||e.ctrlKey||e.altKey||e.metaKey)return;
   if(e.key==='Escape')full(false);else if(e.key===' '&&!btn){e.preventDefault();waiting()?goOn():command('toggle')}else if(e.key==='ArrowLeft'&&e.target.type!=='range')jump(-15000);else if(e.key==='ArrowRight'&&e.target.type!=='range')jump(15000);else if(e.key==='/'){e.preventDefault();full(false);$('#q').focus()}});
 
 // Alt+← and the mouse's back button, in Apple Music. A service's own page handles its own.
@@ -408,7 +418,7 @@ function web(w){const id=w.service,was=S.web[id];
   if(!!was!==!!w.open&&(S.home||S.svc===id)||was?.status!==w.status&&S.svc==='all'&&!S.home&&A.at===0)show();paint()}
 on('queue',d=>{S.q=d;if(d.note)toast(d.note);if(d.state==='on')S.you=null;if(!S.home&&(S.all?S.tab!=='you':S.svc==='all'))show();paint()});
 on('hello',d=>{S.q=d.queue;K.list=d.saved_queues;Object.assign(KA,d.karaoke);karaoke();asked=null;S.web={};S.active='';know(d);for(const w of d.web)web(w);if(!S.asked){S.asked=true;if(!SERVICES.some(s=>ready(s.id)))S.home=true}show();paint()});
-on('web',web);on('karaoke',d=>{Object.assign(KA,d);karaoke();toast('Karaoke stopped. The music goes on as usual.')});on('l',l=>{target=l});
+on('web',web);on('karaoke',d=>{const was=KA.ai.doing;Object.assign(KA,d);karaoke();if(d.say)toast(d.say);else if(was&&!d.ai.doing&&!$('#ai').open&&(d.ai.error||d.ai.installed))toast(d.ai.error||'The AI voice removal is ready.')});on('l',l=>{target=l});
 $('#accounts').onclick=()=>{S.home=!S.home;show()};
 ev.onerror=()=>{$('#bsub').textContent='Nightdeck stopped. Start it again from the app menu.'};
 show();paint();

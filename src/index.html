@@ -30,7 +30,9 @@
   <div class="ftimes"><span id="fcur">0:00</span><span id="fdur">0:00</span></div>
   <div class="fctl"><button id="fprev"></button><button id="fback" class="skip"></button><button id="fplay"></button><button id="ffwd" class="skip"></button><button id="fnext"></button></div>
   <label id="fvoice" hidden><span>Singer</span><input type="range" min="0" max="100" step="5" value="0" aria-label="How much of the singer to keep"><output>Off</output></label>
+  <button id="fai" class="text" aria-haspopup="dialog" hidden></button>
 </div>
+<dialog id="ai" aria-labelledby="aititle"></dialog>
 <div id="toast" role="status"></div>
 <script src="/app.js"></script>
 </body></html>

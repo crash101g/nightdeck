@@ -35,6 +35,12 @@ SiriusXM channels too. Free and open source, for Linux.
 - **Karaoke, an experiment.** Turns the singer down while the lyrics roll, with a slider for how much voice to keep. It takes
   out what is in the middle of the sound, so results differ from song to song: echo and backing singers can stay, some
   instruments get quieter, and mono recordings don't work. It needs PipeWire, and nothing is recorded.
+- **Better karaoke with a small AI, if you want it.** [Spleeter](https://github.com/deezer/spleeter), a free model by Deezer,
+  takes out more of the singer and keeps more of the music. It runs on your own computer: no graphics card, and no music is
+  sent anywhere. It is off until you press **Better voice removal…** under the Singer slider. That downloads about 120 MB from
+  PyPI and GitHub, checks every file, and tests if your computer is fast enough. It needs a 64-bit Intel or AMD processor with
+  4 cores, 8 GB of memory and Python 3.12 to 3.14, and takes about 210 MB of disk space. Pause and skip are heard a little over
+  half a second late while it is on. If it can't keep up, the simple version takes over.
 - **Smooth transitions.** Apple Music songs can blend into each other. You switch it on in the queue.
 - **One window.** Each service's own site opens inside Nightdeck, with Back, Top, Home and Reload where you need them. A
   normal browser window opens only when you sign in.

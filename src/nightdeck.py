@@ -7,10 +7,13 @@ browser keeps the sign-ins; nothing here reads them."""
 import base64
 import array
 import fcntl
+import hashlib
 import http.server
+import io
 import json
 import math
 import os
+import platform
 import queue
 import re
 import secrets
@@ -21,18 +24,20 @@ import socket
 import stat
 import subprocess
 import sys
+import tarfile
 import threading
 import time
 import unicodedata
 import urllib.parse
 import urllib.request
+import zipfile
 
 from gi.repository import Gio, GLib
 
 HERE = os.path.dirname(os.path.realpath(__file__))
 MARK = str(os.stat(__file__).st_mtime_ns)  # tells an updated Nightdeck from the one that is still running
 
-VERSION = "1.8.0-test43"
+VERSION = "1.8.0-test44"
 NAME = "nightdeck-one-window"  # its own folders, so the installed Nightdeck and its sign-ins are left alone
 DATA = os.path.join(os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share"), NAME)
 RUNTIME = os.path.join(os.environ.get("XDG_RUNTIME_DIR") or DATA, NAME)
@@ -1954,10 +1959,170 @@ class Levels:
                     time.sleep(1)
 
 
+class Remover:
+    """The optional AI that takes out the voice better than the filter does (see voice.py). It is downloaded only when asked for,
+    and only on a computer that can run it. Each file must be exactly the one named here, or nothing is installed."""
+    PYPI = "https://files.pythonhosted.org/packages/"
+    WHEELS = {
+        (3, 12): [("a3/81/55845186c20cba59f614991f4065dea148e48eeb9749893768c85ce64327/onnxruntime-1.32.0-cp312-cp312-manylinux_2_28_x86_64.whl",
+                   27780211, "99e1074c4b2197accd5073052a465361be17b89c093b8ffb6e6bd8f986c52df8"),
+                  ("5d/fe/d2987a3ed1ea262dd5aeaea3d2cfd3a9901d1abbb77b27ee024ce7135dd6/numpy-2.6.0-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl",
+                   16399483, "9c1737987e8ec612b39a357447e3a6a4d5dbb385b05aa234ea913b2dacd3ecf4")],
+        (3, 13): [("92/74/1f7c51522822e93aa91f633ebcd75688e2deebeca5901b2e6da8a8c5ad7c/onnxruntime-1.32.0-cp313-cp313-manylinux_2_28_x86_64.whl",
+                   27780404, "02ea12a28c069ea8510093d95a7f6ff8126bfd9fc5c0d3381c03b80fb2b424ba"),
+                  ("d5/7c/4ffcbb7484c0cfb386841ae4d40a63d3ac9dfd07c75f5ca3be5015306bcd/numpy-2.6.0-cp313-cp313-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl",
+                   16393354, "f70aa880e06c55d07ad9b0575a524204309cbe16e19daf37c15e064e397f4e78")],
+        (3, 14): [("94/b5/cd55e7f1dfcf2e5fbf3a6915a8c6b4cf81df091e81de2db40e58357ffba4/onnxruntime-1.32.0-cp314-cp314-manylinux_2_28_x86_64.whl",
+                   27780528, "48b878f9551d465aa79ee94ecaf49a1f6b5d27f2975efa775ded374db14d0af1"),
+                  ("00/45/c3eb639d9725fac8b7c9a3b349e654f3f7929b36e0d224337a8bd3c75373/numpy-2.6.0-cp314-cp314-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl",
+                   16397222, "36bd76d5de4638a9e9557e867de74853b309235e7fb4861a41ad8cc88b8c800a")],
+    }
+    MODEL = ("https://github.com/k2-fsa/sherpa-onnx/releases/download/source-separation-models/sherpa-onnx-spleeter-2stems.tar.bz2",
+             74700000, "e26401d9c1801f43c0229731d78d32c2e80085e3aceedeb25f29d2de5fa68ca2")
+    # The model only takes 12 seconds of music at a time. This number in the file makes it 1.5, which is as good and far quicker.
+    LENGTH_AT, LONG, SHORT = 39318079, b"\x80\x04", b"\xc0\x00"
+
+    def __init__(self):
+        self.folder = os.path.join(DATA, "voice-ai")
+        self.doing, self.part, self.error, self.stop, self.lock = "", 0, "", False, threading.Lock()
+
+    def settings(self):
+        try:
+            with open(os.path.join(self.folder, "settings.json"), encoding="utf-8") as f:
+                got = json.load(f)
+            return {"on": got["on"] is True, "hop": 22 if got["hop"] == 22 else 11, "python": got["python"]}
+        except (OSError, ValueError, KeyError, TypeError):
+            return None
+
+    def save(self, folder, **values):
+        with open(os.path.join(folder, "settings.json"), "w", encoding="utf-8") as f:
+            json.dump(values, f)
+
+    def installed(self):
+        got = self.settings()
+        return got if got and got["python"] == list(sys.version_info[:2]) else None  # a new Python needs other files
+
+    def why_not(self):
+        """What this computer lacks, in plain words."""
+        if platform.machine() != "x86_64" or sys.version_info[:2] not in self.WHEELS:
+            return "It needs a 64-bit Intel or AMD computer with Python 3.12, 3.13 or 3.14."
+        if len(os.sched_getaffinity(0)) < 4:
+            return "It needs a processor with at least 4 cores."
+        if os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES") < 7e9:
+            return "It needs a computer with at least 8 GB of memory."
+        if not shutil.which("parec") or not shutil.which("pacat"):
+            return "It needs the pulseaudio-utils package."
+        if not self.installed() and shutil.disk_usage(DATA).free < 1e9:
+            return "It needs 1 GB of free disk space to install."
+        return ""
+
+    def public(self):
+        got = self.installed()
+        return {"installed": bool(got), "use": bool(got and got["on"]), "doing": self.doing, "part": self.part, "error": self.error,
+                "no": self.why_not()}
+
+    def tell(self, doing, part=0):
+        self.doing, self.part = doing, part
+        HUB.send("karaoke", KARAOKE.public())
+
+    def download(self, address, size, digest, done, total):
+        got, check = bytearray(), hashlib.sha256()
+        with urllib.request.urlopen(urllib.request.Request(address, headers={"User-Agent": "music-player/1.0"}), timeout=30) as answer:
+            while block := answer.read(262144):
+                if self.stop:
+                    raise RuntimeError("")
+                got += block
+                check.update(block)
+                if len(got) > size * 1.05:
+                    raise RuntimeError("A downloaded file was not the expected one, so nothing was installed.")
+                part = int(100 * (done + len(got)) / total)
+                if part > self.part:
+                    self.tell("download", min(part, 100))
+        if check.hexdigest() != digest:
+            raise RuntimeError("A downloaded file was not the expected one, so nothing was installed.")
+        return bytes(got)
+
+    def install(self):
+        with self.lock:
+            if self.doing or self.why_not():
+                return
+            self.doing, self.part, self.error, self.stop = "download", 0, "", False
+        threading.Thread(target=self.work, daemon=True).start()
+
+    def work(self):
+        new = self.folder + ".new"
+        try:
+            self.tell("download")
+            shutil.rmtree(new, ignore_errors=True)
+            os.makedirs(os.path.join(new, "lib"), 0o700)
+            files = [(self.PYPI + name, size, digest) for name, size, digest in self.WHEELS[sys.version_info[:2]]] + [self.MODEL]
+            total, done = sum(size for _, size, _ in files), 0
+            for address, size, digest in files:
+                data = self.download(address, size, digest, done, total)
+                done += size
+                if address.endswith(".whl"):
+                    with zipfile.ZipFile(io.BytesIO(data)) as packed:
+                        packed.extractall(os.path.join(new, "lib"))
+                    continue
+                self.tell("unpack")
+                with tarfile.open(fileobj=io.BytesIO(data), mode="r:bz2") as packed:
+                    for name in ("vocals", "accompaniment"):
+                        model = bytearray(packed.extractfile(f"sherpa-onnx-spleeter-2stems/{name}.onnx").read())
+                        at = slice(self.LENGTH_AT, self.LENGTH_AT + 2)
+                        if model[at] != self.LONG:
+                            raise RuntimeError("A downloaded file was not the expected one, so nothing was installed.")
+                        model[at] = self.SHORT
+                        with open(os.path.join(new, name + ".onnx"), "wb") as f:
+                            f.write(model)
+            self.tell("test")
+            ran = subprocess.run([sys.executable, "-I", os.path.join(HERE, "voice.py"), new, "test"], stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=120)
+            if ran.returncode:
+                log("voice AI:", ran.stderr[-600:])
+                raise RuntimeError("It does not run on this computer, so it was removed again. Karaoke works as before.")
+            speed = json.loads(ran.stdout)
+            busy = speed["took"] / speed["step"]
+            log(f"voice AI: a step takes {busy:.0%} of the time there is")
+            if busy > 1.1:
+                raise RuntimeError("This computer is too slow for it, so it was removed again. Karaoke works as before.")
+            if self.stop:
+                raise RuntimeError("")
+            self.save(new, on=True, hop=11 if busy < 0.55 else 22, python=list(sys.version_info[:2]))  # longer steps: less work, more delay
+            shutil.rmtree(self.folder, ignore_errors=True)
+            os.rename(new, self.folder)
+        except RuntimeError as error:
+            self.error = str(error)
+        except (OSError, ValueError, KeyError, tarfile.TarError, zipfile.BadZipFile, subprocess.SubprocessError) as error:
+            log("voice AI:", repr(error))
+            self.error = "The download did not finish. Check the internet connection and try again."
+        finally:
+            shutil.rmtree(new, ignore_errors=True)
+            self.doing = ""
+        if not self.error and self.installed():
+            KARAOKE.again()
+        self.tell("")
+
+    def change(self, what):
+        if what == "install":
+            self.install()
+        elif what == "stop":
+            self.stop = True
+        elif what in ("on", "off") and (got := self.installed()):
+            self.save(self.folder, **{**got, "on": what == "on"})
+            KARAOKE.again()
+        elif what == "remove" and not self.doing:
+            if got := self.settings():
+                self.save(self.folder, **{**got, "on": False})
+            KARAOKE.again()
+            shutil.rmtree(self.folder, ignore_errors=True)
+        self.error = self.error if self.doing else ""
+        return KARAOKE.public()
+
+
 class Karaoke:
     """An experiment. Singers are mostly mixed the same into left and right, so what both sides share is taken out, but for
     the deepest and highest notes. A filter of the computer's own sound system does it while the music plays: nothing is
-    recorded or saved, and only the sound of Nightdeck's own windows goes through it."""
+    recorded or saved, and only the sound of Nightdeck's own windows goes through it. With the optional AI, that does the
+    work instead; if it stops or cannot keep up, the filter takes over."""
     SINK = "nightdeck_karaoke"
     PARTS = [("l", "copy", ""), ("r", "copy", ""), ("mid", "mixer", '"Gain 1" = 0.5 "Gain 2" = 0.5'), ("side", "mixer", '"Gain 1" = 0.85 "Gain 2" = -0.85'),
              ("lo1", "bq_lowpass", "Freq = 140.0 Q = 0.707"), ("lo2", "bq_lowpass", "Freq = 140.0 Q = 0.707"),
@@ -1967,19 +2132,24 @@ class Karaoke:
 
     def __init__(self):
         self.on, self.voice, self.process, self.lock = False, 0.0, None, threading.RLock()
+        self.worker, self.delay, self.plain = None, 0, False  # the AI, how far it is behind, and whether it failed
 
     def public(self):
-        return {"on": self.on, "voice": round(self.voice * 100)}
+        return {"on": self.on, "voice": round(self.voice * 100), "delay": self.delay if self.worker else 0, "ai": REMOVER.public()}
 
     def gains(self):
         return {f"{side}:Gain {n}": round(self.voice if n == 1 else 1 - self.voice, 3) for side in ("outl", "outr") for n in (1, 2, 3, 4)}
 
-    def config(self):
+    def config(self, smart=False):
         first = self.gains()
         nodes = "\n".join('{ type = builtin name = %s label = %s control = { %s } }' % (
             name, label, control or " ".join(f'"{key.split(":")[1]}" = {value}' for key, value in first.items() if key.startswith(name + ":")))
             for name, label, control in self.PARTS)
         links = "\n".join('{ output = "%s:Out" input = "%s" }' % tuple(link.split(">")) for link in self.LINKS)
+        ends, hears, plays = ("outl", "outr"), "", ""
+        if smart:  # this one plays to nobody: the AI listens to what comes in, and plays the result
+            nodes, links, ends = "{ type = builtin name = l label = copy } { type = builtin name = r label = copy }", "", ("l", "r")
+            hears, plays = "node.want-driver = true", "node.autoconnect = false"
         return """context.properties = { log.level = 0 }
 context.spa-libs = { audio.convert.* = audioconvert/libspa-audioconvert support.* = support/libspa-support }
 context.modules = [
@@ -1987,11 +2157,11 @@ context.modules = [
   { name = libpipewire-module-protocol-native } { name = libpipewire-module-client-node } { name = libpipewire-module-adapter }
   { name = libpipewire-module-filter-chain args = {
     node.description = "Nightdeck karaoke" media.name = "Nightdeck karaoke"
-    filter.graph = { nodes = [ %s ] links = [ %s ] inputs = [ "l:In" "r:In" ] outputs = [ "outl:Out" "outr:Out" ] }
-    capture.props = { node.name = "%s" media.class = Audio/Sink audio.channels = 2 audio.position = [ FL FR ] priority.session = 1 priority.driver = 1 }
-    playback.props = { node.name = "%s_out" audio.channels = 2 audio.position = [ FL FR ] node.passive = true state.restore-target = false state.restore-props = false }
+    filter.graph = { nodes = [ %s ] links = [ %s ] inputs = [ "l:In" "r:In" ] outputs = [ "%s:Out" "%s:Out" ] }
+    capture.props = { node.name = "%s" media.class = Audio/Sink audio.channels = 2 audio.position = [ FL FR ] priority.session = 1 priority.driver = 1 %s }
+    playback.props = { node.name = "%s_out" audio.channels = 2 audio.position = [ FL FR ] node.passive = true state.restore-target = false state.restore-props = false %s }
   } } ]
-""" % (nodes, links, self.SINK, self.SINK)
+""" % (nodes, links, *ends, self.SINK, hears, self.SINK, plays)
 
     @staticmethod
     def ask(*what):
@@ -2016,19 +2186,71 @@ context.modules = [
     def start(self):
         if not shutil.which("pipewire") or not shutil.which("pactl"):
             raise RuntimeError("Karaoke needs PipeWire and the pulseaudio-utils package.")
-        path = os.path.join(RUNTIME, "karaoke.conf")
-        with open(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as f:
-            f.write(self.config())
-        tried = queue.Queue()
-        threading.Thread(target=self.keep, args=(path, tried), daemon=True).start()
+        tried, self.plain = queue.Queue(), False
+        threading.Thread(target=self.keep, args=(tried,), daemon=True).start()
         try:
-            self.process = tried.get(timeout=6)
+            self.process = tried.get(timeout=30)
         except queue.Empty:
             self.process = None
         if not self.process:
             raise RuntimeError("Karaoke did not start. It needs a computer that plays sound with PipeWire.")
 
-    def launch(self, path):
+    def launch(self):
+        got = REMOVER.installed()
+        smart = bool(got and got["on"] and not self.plain)
+        path = os.path.join(RUNTIME, "karaoke.conf")
+        with open(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as f:
+            f.write(self.config(smart))
+        process = self.run(path)
+        if smart and not (process and self.listen(got["hop"])):
+            log("karaoke: the AI did not start, using the filter")
+            self.plain = True
+            if process:
+                process.kill()
+                process.wait()
+            return self.launch()
+        return process
+
+    def listen(self, hop):
+        """Starts the AI. It ends by itself when Nightdeck does, as nobody holds its input any more."""
+        worker = subprocess.Popen([sys.executable, "-I", os.path.join(HERE, "voice.py"), REMOVER.folder, str(hop), self.SINK],
+                                  stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+        try:
+            worker.stdin.write(f"{self.voice}\n")
+            worker.stdin.flush()
+            if select.select([worker.stdout], [], [], 15)[0]:
+                self.delay = round(json.loads(worker.stdout.readline())["delay"] * 1000)
+                self.worker = worker
+                return True
+        except (OSError, ValueError, KeyError) as error:
+            log("karaoke:", repr(error))
+        self.hush(worker)
+        return False
+
+    def hush(self, worker=None):
+        """Ends the AI, and with it at once all sound that is still on its way."""
+        if not worker:
+            worker, self.worker = self.worker, None
+        if worker:
+            try:
+                worker.stdin.close()  # it takes its two helpers with it
+            except OSError:
+                pass
+            try:
+                worker.wait(1)
+            except subprocess.TimeoutExpired:
+                worker.kill()
+                worker.wait()
+            worker.stdout.close()
+
+    def again(self):
+        """Starts over after a change, if it is on."""
+        with self.lock:
+            if self.on:
+                self.close()
+                self.want(True, self.voice)
+
+    def run(self, path):
         guard = shutil.which("setpriv")  # ends it even if Nightdeck is killed; the music then goes on without it
         process = subprocess.Popen(([guard, "--pdeathsig", "TERM"] if guard else []) + ["pipewire", "-c", path],
                                    stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -2039,10 +2261,10 @@ context.modules = [
         process.kill()
         process.wait()
 
-    def keep(self, path, tried):
+    def keep(self, tried):
         """Starts the filter and stays with it. The guard ends the filter together with the thread that started it, so that
         must be this one, and never one that only answers a click."""
-        process = self.launch(path)
+        process = self.launch()
         tried.put(process)
         while process:
             time.sleep(0.05)  # until start() has taken it
@@ -2051,15 +2273,32 @@ context.modules = [
             with self.lock:
                 if self.process is not process:
                     return  # switched off
-                log("karaoke: the filter stopped by itself:", process.returncode)
-                self.process = process = self.launch(path) if time.monotonic() - began > 5 else None
+                worker, say = self.worker, ""
+                if worker and worker.poll() is not None:
+                    log("karaoke: the AI stopped by itself:", worker.returncode)
+                    say = "The computer was too busy for the AI voice removal. Karaoke goes on with the simple one." if worker.returncode == 3 \
+                        else "The AI voice removal stopped. Karaoke goes on with the simple one."
+                    self.plain = True
+                    process.kill()
+                    process.wait()
+                else:
+                    log("karaoke: the filter stopped by itself:", process.returncode)
+                self.hush()
+                self.process = process = self.launch() if say or time.monotonic() - began > 5 else None
                 if process:
                     self.tune()
                 else:  # the music goes on without it
-                    self.on = False
-                    HUB.send("karaoke", self.public())
+                    self.on, say = False, "Karaoke stopped. The music goes on as usual."
+                HUB.send("karaoke", {**self.public(), "say": say})
 
     def tune(self):
+        if worker := self.worker:
+            try:
+                worker.stdin.write(f"{self.voice}\n")
+                worker.stdin.flush()
+            except (OSError, ValueError):
+                pass  # it has just stopped, which keep() notices
+            return
         sink = self.sink()
         if sink:
             params = " ".join(f'"{key}" {value}' for key, value in self.gains().items())
@@ -2076,7 +2315,7 @@ context.modules = [
         """Songs and services start new sounds all the time: each is sent through the filter as soon as it is there."""
         news = subprocess.Popen(["pactl", "subscribe"], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
         try:
-            while process.poll() is None and self.process is process:
+            while process.poll() is None and self.process is process and not (self.worker and self.worker.poll() is not None):
                 try:
                     sink = self.sink()
                     for one in self.ours():
@@ -2103,6 +2342,7 @@ context.modules = [
             process, self.process, self.on = self.process, None, False
             if not process:
                 return
+            self.hush()
             try:
                 for one in self.ours():
                     self.move(one, "@DEFAULT_SINK@")
@@ -2112,6 +2352,7 @@ context.modules = [
             process.wait()
 
 
+REMOVER = Remover()
 KARAOKE = Karaoke()
 
 
@@ -2371,6 +2612,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
                     return self.reply(200, KARAOKE.want(bool(data["on"]), float(data.get("voice", 0)) / 100))
                 except subprocess.SubprocessError:
                     raise RuntimeError("The sound system did not answer.") from None
+            if path == "/karaoke/ai":
+                return self.reply(200, REMOVER.change(str(data["do"])))
             if path == "/levels":
                 LEVELS.want(bool(data.get("on")))
                 return self.reply(200, {})
@@ -2501,6 +2744,7 @@ def main():
         pass
     finally:
         LEVELS.want(False)
+        KARAOKE.hush()  # what it still has to play would sound on after the window is gone
         WEBPLAYERS.close()
         KARAOKE.close()
         app.browser.close("player", app.ui, 3)

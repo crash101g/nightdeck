@@ -15,8 +15,7 @@ nothing to install.
 Every service has Back and Home above its page. All should get a Back to the previous search.
 
 ## Better karaoke
-Today it takes out what is in the middle of the sound. To try: a light AI that separates the voice, if an ordinary processor
-can keep up, and offering a karaoke version when a service has one.
+The optional AI that takes out the voice is in. Still to try: offering a ready-made karaoke version when a service has one.
 
 ## An encrypted folder for sign-ins
 Keep the browser folders in an encrypted folder (gocryptfs) that is unlocked when Nightdeck starts. This protects them if the
