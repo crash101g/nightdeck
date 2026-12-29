@@ -2,7 +2,7 @@
 
 Sing over the music with a phone or a USB microphone, alone or as a duet. Open the big player and press **Microphones**.
 
-> **Early test version.** It works with an iPhone 16 Pro Max. The measurements below used Chrome on a PC standing in for a phone.
+> **Early test version.** It works with an iPhone 15 Pro Max and an iPhone 16 Pro Max. The measurements below used Chrome on a PC standing in for a phone.
 > A real Android phone and a real USB microphone are still to be tried.
 
 ## How the sound travels

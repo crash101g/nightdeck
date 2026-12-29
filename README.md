@@ -6,9 +6,12 @@
 SoundCloud and Amazon Music at once, drag songs from any of them into one queue, and press play. The same search finds
 SiriusXM channels too. Free and open source, for Linux.
 
-**New: take the mic.** Scrolling lyrics for songs from any service, an experimental karaoke mode that turns the singer down, and
-an optional AI that takes most of the vocals out of most songs. The AI runs on your own computer: no cloud and no graphics card.
-Scan a QR code and your **phone is the microphone**, for solos, duets or playing radio DJ.
+**New: take the mic.**
+- **Your phone is the microphone.** Scan a QR code and sing, with nothing to install. Add a friend's phone for a duet. Works with
+  iPhone 15 Pro Max and 16 Pro Max; Android and USB microphones are built in and waiting for their first real tests.
+- **Scrolling lyrics** for songs from any service, and an **experimental karaoke** mode that turns the singer down.
+- **Local AI voice removal** takes most of the vocals out of most songs, on your own computer: no cloud and no graphics card.
+- **DJ mode.** Talk over a song and the music steps back. Stop, and it returns.
 
 <img src="docs/lyrics.webp" alt="The big player with scrolling lyrics beside the album art, the line being sung lit, and karaoke with AI voice removal switched on">
 
