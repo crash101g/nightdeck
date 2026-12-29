@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Nightdeck microphone</title>
+<style>
+:root{color-scheme:dark}*{box-sizing:border-box}
+body{margin:0;min-height:100dvh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;padding:max(24px,env(safe-area-inset-top)) 22px max(24px,env(safe-area-inset-bottom));
+ font:17px/1.5 system-ui,sans-serif;color:#f3edfa;text-align:center;background:radial-gradient(90% 50% at 10% 0,#4b1f78,transparent),radial-gradient(90% 50% at 100% 100%,#7c3a1c,transparent),#0c0714}
+h1{font-size:24px;margin:0}p{margin:0;max-width:34ch;color:#cfc3dc}[hidden]{display:none!important}
+input{width:min(320px,100%);min-height:52px;padding:0 18px;border-radius:16px;border:1px solid #ffffff40;background:#0006;color:#fff;font:inherit;text-align:center}
+button{min-height:52px;padding:0 28px;border:0;border-radius:26px;background:#fff;color:#120a1c;font:700 17px system-ui,sans-serif}button.quiet{background:#ffffff1f;color:#fff}button:disabled{opacity:.5}
+:focus-visible{outline:3px solid #ffc76b;outline-offset:3px}
+#mic{width:210px;height:210px;border-radius:50%;font-size:21px;background:#fff;box-shadow:0 0 0 calc(var(--l,0)*34px) #c084fc66;transition:box-shadow .06s linear}#mic[aria-pressed=true]{background:#ffffff1f;color:#fff;box-shadow:none}
+#bar{width:min(320px,100%);height:14px;border-radius:7px;background:#ffffff1f;overflow:hidden}#bar i{display:block;height:100%;width:0;border-radius:7px;background:linear-gradient(90deg,#4ade80 60%,#ffc76b 85%,#ff5d5d)}
+#bad{color:#ffb4a8}.row{display:flex;gap:12px;flex-wrap:wrap;justify-content:center}small{color:#a898b8}
+</style></head>
+<body>
+<h1>Nightdeck microphone</h1>
+<section id="join" style="display:contents"><p>Your phone becomes a microphone for the computer. Sound goes straight to it over your Wi-Fi and is not recorded.</p>
+<input id="name" maxlength="30" aria-label="Your name" placeholder="Your name" autocomplete="off"><button id="start">Start singing</button></section>
+<section id="live" style="display:contents" hidden><button id="mic" aria-pressed="false">On</button><div id="bar" role="img" aria-label="How loud you are"><i></i></div>
+<p id="how" role="status">Connecting…</p><small id="delay"></small><button id="leave" class="quiet">Leave</button></section>
+<p id="bad" role="alert"></p>
+<script src="/phone.js"></script>
+</body></html>

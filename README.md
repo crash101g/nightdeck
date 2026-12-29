@@ -8,6 +8,7 @@ SiriusXM channels too. Free and open source, for Linux.
 
 **New: take the mic.** Scrolling lyrics for songs from any service, an experimental karaoke mode that turns the singer down, and
 an optional AI that takes most of the vocals out of most songs. The AI runs on your own computer: no cloud and no graphics card.
+Scan a QR code and your **phone is the microphone**, for solos, duets or playing radio DJ.
 
 <img src="docs/lyrics.webp" alt="The big player with scrolling lyrics beside the album art, the line being sung lit, and karaoke with AI voice removal switched on">
 
@@ -25,6 +26,9 @@ an optional AI that takes most of the vocals out of most songs. The AI runs on y
 - **Local AI voice removal.** Add [Spleeter](https://github.com/deezer/spleeter), a small, free model by Deezer, with one button.
   It takes out more of the singer than the simple version and keeps more of the music. Nothing is recorded or sent anywhere.
   [What it needs](#karaoke-in-detail)
+- **Live microphones, an early test.** Sing over the music with a phone or a USB microphone, or with a few at once. Scan a QR
+  code and the phone is a microphone. With a mixer, reverb, echo, a guard against feedback, and
+  a DJ mode that turns the music down while you talk. [How it works](MICROPHONES.md)
 
 **Find it**
 - **One search that digs deep.** Type once and five services answer, with up to 100 songs each and as many as 200 from Apple
@@ -50,6 +54,8 @@ an optional AI that takes most of the vocals out of most songs. The AI runs on y
 <img src="docs/search.webp" alt="One search with results from five services. Each service that has a song has a button to play it and one to queue it">
 
 <img src="docs/queue.webp" alt="Dragging a song to a new place in a queue with songs from four services">
+
+<img src="docs/mics.webp" alt="A duet in the big player: a mixer with a volume for each singer and for the music, and DJ mode switched on">
 
 *The songs, artists and lyrics in these pictures are made up.*
 
@@ -112,6 +118,8 @@ may show the browser's icon instead.
 - Sign-ins are kept by the browser, in a separate folder for each service that only your user account can open. They are
   not in an encrypted folder yet; that is on the [roadmap](ROADMAP.md). **Sign out** deletes them.
 - Nightdeck answers only on this computer (127.0.0.1), on a random port, and only to a page opened with a one-time link.
+  The one exception is the microphone page for phones, which opens on your home network only after you press **Add a phone**.
+  [Its security](MICROPHONES.md#security)
 - There is no Nightdeck account, no analytics and no server of ours.
 - What does go out: a search in **All** is sent to every service you set up, except SiriusXM: its public channel guide is
   downloaded and searched on your computer. For songs without a large cover, the title and

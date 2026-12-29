@@ -35,9 +35,12 @@ import zipfile
 from gi.repository import Gio, GLib
 
 HERE = os.path.dirname(os.path.realpath(__file__))
+sys.path.insert(0, HERE)  # our own files; Python was told to look nowhere else
+import mics  # noqa: E402
+
 MARK = str(os.stat(__file__).st_mtime_ns)  # tells an updated Nightdeck from the one that is still running
 
-VERSION = "1.8.0-test44"
+VERSION = "1.9.0-test48"
 NAME = "nightdeck-one-window"  # its own folders, so the installed Nightdeck and its sign-ins are left alone
 DATA = os.path.join(os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share"), NAME)
 RUNTIME = os.path.join(os.environ.get("XDG_RUNTIME_DIR") or DATA, NAME)
@@ -162,7 +165,7 @@ class Browser:
         base = os.path.expanduser(f"~/.var/app/{self.flatpak}/data/{NAME}") if self.flatpak else DATA
         return os.path.join(base, "profiles", profile)
 
-    def open(self, profile, url, size=None, spare=0, control=None):
+    def open(self, profile, url, size=None, spare=0, control=None, flags=()):
         """Open a window. With spare, a Flatpak browser's process number is written to number_file(profile)."""
         if not self.cmd:
             raise RuntimeError("Install Microsoft Edge, Google Chrome or Brave first. Nightdeck needs one of them.")
@@ -174,7 +177,7 @@ class Browser:
                                                           self.command]
         cmd = cmd + [f"--app={url}", f"--user-data-dir={folder}", "--no-first-run",
                           "--no-default-browser-check", "--disable-background-mode",
-                          f"--class=nightdeck-{profile}"] + self.extra
+                          f"--class=nightdeck-{profile}", *flags] + self.extra
         if size:
             cmd.append(f"--window-size={size}")
         ends, env = (), None
@@ -182,7 +185,7 @@ class Browser:
             if not self.screen or not self.screen.env:
                 raise RuntimeError("The hidden screen is missing. Install the xvfb package and start Nightdeck again.")
             # its sound gets a mark, by which Karaoke knows it; and nothing about where it is played is remembered
-            ends, env = control.ends, {**self.screen.env, "PULSE_PROP": f"nightdeck.service={profile} state.restore-target=false"}
+            ends, env = control.ends, {**self.screen.env, "PULSE_PROP": f"nightdeck.service={profile} state.restore-target=false state.restore-props=false"}
             # these windows cover each other, and a covered one would stop drawing and slow down
             cmd += ["--ozone-platform=x11", "--autoplay-policy=no-user-gesture-required",
                     "--disable-backgrounding-occluded-windows", "--disable-renderer-backgrounding",
@@ -2468,7 +2471,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self.send_header("Content-Type", "text/event-stream")
             self.send_header("Cache-Control", "no-store")
             self.end_headers()
-            first = {"web": WEBPLAYERS.all(), "version": VERSION, "queue": DECK.public(), "saved_queues": SAVED.public(), "karaoke": KARAOKE.public(), **WEBPLAYERS.accounts()}
+            first = {"web": WEBPLAYERS.all(), "version": VERSION, "queue": DECK.public(), "saved_queues": SAVED.public(), "karaoke": KARAOKE.public(), "mics": MICS.public(), **WEBPLAYERS.accounts()}
             self.wfile.write(f"event: hello\ndata: {json.dumps(first)}\n\n".encode())
             self.wfile.flush()
             quiet = 0
@@ -2612,6 +2615,11 @@ class Handler(http.server.BaseHTTPRequestHandler):
                     return self.reply(200, KARAOKE.want(bool(data["on"]), float(data.get("voice", 0)) / 100))
                 except subprocess.SubprocessError:
                     raise RuntimeError("The sound system did not answer.") from None
+            if path == "/mics":
+                try:
+                    return self.reply(200, MICS.do(data))
+                except subprocess.SubprocessError:
+                    raise RuntimeError("The sound system did not answer.") from None
             if path == "/karaoke/ai":
                 return self.reply(200, REMOVER.change(str(data["do"])))
             if path == "/levels":
@@ -2716,7 +2724,7 @@ def tell(message):
 
 
 def main():
-    global WEBPLAYERS, LEVELS, DECK, HISTORY, SETTINGS, SAVED
+    global WEBPLAYERS, LEVELS, DECK, HISTORY, SETTINGS, SAVED, MICS
     if "--version" in sys.argv:
         return print("Nightdeck", VERSION)
     os.umask(0o077)
@@ -2735,6 +2743,7 @@ def main():
     SETTINGS = Settings()
     LEVELS, HISTORY, SAVED, DECK = Levels(), History(), Saved(), Deck()
     app.browser.screen = Screen()
+    MICS = mics.Mics(DATA, RUNTIME, HUB, log, app.browser, Control, KARAOKE.ours, lambda: bool(KARAOKE.worker))
     if "applemusic" in WEBPLAYERS.accounts()["ready"]:  # have it loaded before the first song is picked
         threading.Thread(target=WEBPLAYERS.hide, args=("applemusic",), daemon=True).start()  # the others when first opened: each takes memory
     signal.signal(signal.SIGTERM, lambda *a: sys.exit(0))
@@ -2746,6 +2755,7 @@ def main():
         LEVELS.want(False)
         KARAOKE.hush()  # what it still has to play would sound on after the window is gone
         WEBPLAYERS.close()
+        MICS.close()
         KARAOKE.close()
         app.browser.close("player", app.ui, 3)
         app.browser.screen.close()

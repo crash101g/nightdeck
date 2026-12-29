@@ -375,11 +375,61 @@ $('#fai').onclick=()=>{drawAi();$('#ai').showModal()};
 $('#fkaraoke').onclick=()=>tryIt(async()=>{KA.busy=true;karaoke();try{Object.assign(KA,await post('/karaoke',{on:!KA.on,voice:KA.voice}));if(KA.on&&!L.open){L.open=true;lyrics()}}finally{KA.busy=false;karaoke();$('#fkaraoke').focus({focusVisible:false})}});
 $('#fvoice input').oninput=e=>{KA.voice=+e.target.value;karaoke();clearTimeout(KA.timer);KA.timer=setTimeout(()=>tryIt(()=>post('/karaoke',{on:KA.on,voice:KA.voice})),120)};
 addEventListener('resize',()=>{L.hands=1});  // long ago: the line goes back to the middle
+// Microphones: phones and USB. The sound never comes here, only levels and settings.
+const M={n:0,mics:[],open:new Set,held:false,late:false,timer:0,look:0};
+const mic=(what,more={})=>tryIt(async()=>{const d=await post('/mics',{do:what,...more});if(d.mics)micNews(d)});
+const micNews=d=>{if(d.n>M.n){Object.assign(M,d);mics()}};
+const SOUNDS={Plain:{bass:0,mid:0,treble:0,compress:0,reverb:0,echo:0},Karaoke:{bass:0,mid:1,treble:2,compress:40,reverb:25,echo:0},'Big stage':{bass:1,mid:1,treble:3,compress:50,reverb:55,echo:18},Ballad:{bass:2,mid:0,treble:2,compress:45,reverb:45,echo:8},'Radio DJ':{bass:4,mid:1,treble:3,compress:85,reverb:0,echo:0}};
+const KNOBS=[['gate','Noise gate',0,100,'%'],['bass','Bass',-12,12,' dB'],['mid','Middle',-12,12,' dB'],['treble','Treble',-12,12,' dB'],['compress','Even out',0,100,'%'],['reverb','Reverb',0,100,'%'],['echo','Echo',0,100,'%'],['time','Echo time',60,800,' ms']];
+const micSet=m=>{clearTimeout(m.timer);m.timer=setTimeout(()=>mic('settings',{key:m.key,settings:m.settings}),60)};
+function slide(name,value,low,high,unit,change){const out=h('output',{},value+unit),input=h('input',{type:'range',min:low,max:high,value,oninput:e=>{out.textContent=e.target.value+unit;change(+e.target.value)}});input.value=value;return h('label',{},h('span',{},name),input,out)}
+function qrPicture(rows){const n=rows.length+8,s=document.createElementNS('http://www.w3.org/2000/svg','svg'),p=document.createElementNS('http://www.w3.org/2000/svg','path');s.setAttribute('viewBox',`0 0 ${n} ${n}`);s.setAttribute('role','img');s.setAttribute('aria-label','QR code for a phone');s.setAttribute('shape-rendering','crispEdges');
+  p.setAttribute('d',rows.map((r,y)=>r.map((v,x)=>v?`M${x+4} ${y+4}h1v1h-1z`:'').join('')).join(''));p.setAttribute('fill','#000');s.append(p);return s}
+function micCard(m){const p=(t,c='fine')=>h('p',{class:c},t),t=m.measured,phone=m.kind==='phone',state=phone&&{joined:'connecting…',live:'connected',away:'connection lost, trying again…'}[m.state];
+  return h('section',{'data-mic':m.key,'aria-label':m.title},h('div',{class:'line'},h('h3',{},m.title),state?h('span',{class:'fine'},state):!m.here&&h('span',{class:'fine'},'unplugged, comes back by itself'),
+      m.on&&btn('Mute',()=>mic('mute',{key:m.key,on:!m.muted}),false,{'aria-pressed':String(m.muted)}),phone?btn('Remove',()=>mic('remove',{key:m.key})):btn(m.on?'Turn off':'Turn on',()=>mic(m.on?'off':'on',{key:m.key}),!m.on)),
+    m.error&&p(m.error,'bad'),
+    ...(!m.on?[]:[h('div',{class:'level',role:'img','aria-label':'Level'},h('i')),slide('Volume',m.settings.volume,0,200,'%',v=>{m.settings.volume=v;micSet(m)}),slide('Boost',m.settings.boost,0,24,' dB',v=>{m.settings.boost=v;micSet(m)}),
+      h('details',{open:M.open.has(m.key),ontoggle:e=>M.open[e.target.open?'add':'delete'](m.key)},h('summary',{},'Sound'),h('div',{class:'line'},...Object.entries(SOUNDS).map(([n,v])=>btn(n,()=>{Object.assign(m.settings,v);micSet(m);mics()},false,{'aria-pressed':String(Object.keys(v).every(k=>m.settings[k]===v[k]))}))),
+        ...KNOBS.map(([k,n,a,b,u])=>slide(n,m.settings[k],a,b,u,v=>{m.settings[k]=v;micSet(m)})),h('div',{class:'line'},btn('Stop feedback by itself',()=>{m.settings.guard=!m.settings.guard;micSet(m);mics()},false,{'aria-pressed':String(m.settings.guard)}),m.notches.length>0&&h('span',{class:'fine'},'Holding back a whistle at '+m.notches.map(x=>x+' Hz').join(', ')))),
+      h('div',{class:'line'},btn(M.testing===m.key?'Listening…':'Measure the delay',()=>mic('test',{key:m.key}),false,{disabled:!!M.testing,title:'Plays short chirps on your speakers and times how long they take to come back through this microphone'}),h('span',{class:'fine','data-delay':''},t?.ms?`Measured: ${t.ms} ms from microphone to speaker`:'')),
+      t?.error&&p(t.error,'bad')]))}
+// The mixer: a voice each, the music and DJ mode, in the big player and above the player bar while a microphone is on.
+const djButton=()=>btn('DJ mode',()=>mic('dj',{on:!M.dj}),false,{'aria-pressed':String(!!M.dj),title:'Turns the music down while someone talks'});
+const airButton=()=>btn(M.talk?'On air':'Hold music down',()=>mic('talk',{on:!M.talk}),false,{class:'text air','aria-pressed':String(!!M.talk),title:'Keeps the music down until you press it again (T)'});
+const musicSet=v=>{M.music=v;clearTimeout(M.timer);M.timer=setTimeout(()=>mic('music',{value:v}),60)};
+function mixer(live){for(const id of ['#fmix','#bmix']){const box=$(id);box.hidden=!live.length;if(box.hidden){box.replaceChildren();continue}const was=box.contains(document.activeElement)&&[document.activeElement.closest('[data-mic]')?.dataset.mic,document.activeElement.textContent];
+  const one=(name,v,high,change,label)=>{const out=h('output',{},v+'%'),i=h('input',{type:'range',min:0,max:high,step:5,value:v,'aria-label':label,oninput:e=>{out.textContent=e.target.value+'%';change(+e.target.value)}});return h('label',{},h('span',{title:name},name),i,out)};
+  box.replaceChildren(...live.map(m=>h('div',{class:'one','data-mic':m.key},one(m.title,m.settings.volume,200,v=>{m.settings.volume=v;micSet(m)},'Volume of '+m.title),h('div',{class:'level',role:'img','aria-label':'Level'},h('i')),btn(m.muted?'Muted':'Mute',()=>mic('mute',{key:m.key,on:!m.muted}),false,{'aria-pressed':String(m.muted)}))),
+    one('Music',M.music,100,musicSet,'Volume of the music'),djButton(),...(M.dj?[airButton()]:[]));
+  if(was)[...(was[0]?[...box.querySelectorAll('[data-mic]')].find(x=>x.dataset.mic===was[0])||box:box).querySelectorAll('button')].find(b=>b.textContent===was[1])?.focus({focusVisible:false})}}
+function mics(){if(M.held){M.late=true;return}const live=M.mics.filter(m=>m.on&&m.here&&(m.kind!=='phone'||m.state==='live'));mixer(live);$('#fmics').classList.toggle('live',live.length>0);$('#fmics').textContent=live.length>1?`Microphones (${live.length})`:live.length?'Microphone on':'Microphones';
+  const box=$('#mics');M.late=false;if(!box.open)return;
+  const p=(t,c='')=>h('p',{class:c},t),was=document.activeElement?.closest?.('#mics')&&[document.activeElement.closest('[data-mic]')?.dataset.mic,document.activeElement.textContent],top=box.scrollTop;
+  box.replaceChildren(...[h('h2',{id:'micstitle'},'Microphones'),p(M.no||'Sing over the music. Your voice goes straight to the speakers and is not recorded. Keep the microphone away from them.',M.no?'bad':''),h('br'),
+    ...(M.no?[]:[...M.mics.map(micCard),!M.mics.some(m=>m.kind!=='phone')&&h('section',{},p('Plug in a USB microphone and it shows up here by itself.')),
+    h('section',{},h('div',{class:'line'},h('h3',{},'Phones as microphones'),btn(M.phones?'Close to phones':'Add a phone',()=>mic('phones',{on:!M.phones}),!M.phones)),M.error&&p(M.error,'bad'),
+      M.phones&&(M.code&&M.ready?h('div',{class:'join'},qrPicture(M.code),h('ol',{},h('li',{},'Connect the phone to the same Wi-Fi as this computer.'),h('li',{},'Point its camera at this code and open the link. The code lets one phone in.'),h('li',{},'The phone warns that the page is not private, because the page comes from your own computer. iPhone: Show Details, then visit this website. Android: Advanced, then Proceed.'),h('li',{},'Press Start singing and allow the microphone.')))
+        :M.ready?btn('Show a new code',()=>mic('invite')):p('Getting ready…')),
+      M.phones&&M.ready&&h('details',{open:M.open.has('mark'),ontoggle:e=>M.open[e.target.open?'add':'delete']('mark')},h('summary',{},'Is it really this computer?'),h('p',{class:'fine'},'The certificate the phone shows should have this SHA-256 fingerprint: ',M.mark))),
+    live.length>0&&h('section',{},h('div',{class:'line'},h('h3',{},'DJ mode'),djButton()),p('Talk over songs or between them, like on the radio: the music goes down while someone talks and comes back after. Try the sound “Radio DJ” on your microphone.','fine'),
+      ...(M.dj?[slide('Music then',M.low,0,100,'%',v=>{M.low=v;clearTimeout(M.timer);M.timer=setTimeout(()=>mic('low',{value:v}),60)}),slide('Sensitivity',M.sense,0,100,'%',v=>{M.sense=v;clearTimeout(M.timer);M.timer=setTimeout(()=>mic('sense',{value:v}),60)}),p('If the music goes down without anyone talking, lower the sensitivity.','fine')]:[])),
+    h('section',{},slide('Music',M.music,0,100,'%',musicSet),
+      h('div',{class:'line'},h('label',{style:{display:'flex'}},'Buffer ',h('select',{onchange:e=>mic('buffer',{value:e.target.value})},...[['auto','Automatic'],['fast','Fastest'],['normal','Normal'],['safe','Safe'],['extra','Safest']].map(([v,n])=>h('option',{value:v,selected:(M.auto?'auto':M.buffer)===v},n)))),
+        h('span',{class:'fine'},`${M.milliseconds} ms at a time`+(M.xruns?`, ${M.xruns} hiccups so far`:'')+'. Smaller is quicker, larger is steadier.')))]),
+    h('div',{class:'does line'},btn('Close',()=>box.close()))].filter(Boolean));
+  box.scrollTop=top;if(was){const b=[...(was[0]?[...box.querySelectorAll('[data-mic]')].find(x=>x.dataset.mic===was[0])||box:box).querySelectorAll('button,select,summary')];b.find(x=>x.textContent===was[1])?.focus({focusVisible:false,preventScroll:true})}}
+$('#fmics').onclick=()=>{$('#mics').showModal();mics();mic('look');clearInterval(M.look);M.look=setInterval(()=>$('#mics').open?tryIt(()=>post('/mics',{do:'look'})):clearInterval(M.look),8000)};
+for(const id of ['#mics','#fmix','#bmix'])$(id).addEventListener('pointerdown',e=>{M.held=e.target.type==='range'});for(const t of ['pointerup','pointercancel'])addEventListener(t,()=>{if(M.held){M.held=false;if(M.late)setTimeout(mics,150)}});
+function micLevel({key,level,clipped,stats}){for(const one of document.querySelectorAll('.mixer [data-mic]'))if(one.dataset.mic===key){const l=one.querySelector('.level');l.firstChild.style.width=100*Math.max(0,1+Math.log10(level+1e-6)/2.5)+'%';l.classList.toggle('clip',clipped)}
+  const c=[...document.querySelectorAll('#mics [data-mic]')].find(x=>x.dataset.mic===key),bar=c?.querySelector('.level');if(!bar)return;bar.style.setProperty('--w',bar.clientWidth+'px');bar.firstChild.style.width=100*Math.max(0,1+Math.log10(level+1e-6)/2.5)+'%';bar.classList.toggle('clip',clipped);
+  const m=M.mics.find(x=>x.key===key),d=c.querySelector('[data-delay]'),s=stats||{};if(!d||!m)return;const now=s.buffer!=null?Math.round((s.rtt||0)/2+s.packet+s.buffer+s.card+s.gulp):0;
+  d.textContent=[m.measured?.ms&&`Measured: ${m.measured.ms} ms from microphone to speaker`,now&&s.live&&`Wi-Fi and buffers now: about ${now} ms`+(s.gaps?`, ${s.gaps} gaps`:''),clipped&&'Too loud: move back a little'].filter(Boolean).join(' · ')}
 $('#flyrics').onclick=()=>{L.open=!L.open;lyrics();times()};
 for(const t of ['wheel','touchmove','keydown','pointerdown'])$('#fwords').addEventListener(t,()=>{L.hands=performance.now()},{passive:true});
 function full(on){$('#full').classList.toggle('hidden',!on);document.body.classList.toggle('full',on);lyrics();(on?$('#fplay'):$('#big')).focus({focusVisible:false});lights()}
-document.addEventListener('keydown',e=>{if($('#ai').open)return;const box=/^(INPUT|SELECT)$/.test(e.target.tagName)&&e.target.type!=='range',btn=e.target.tagName==='BUTTON';if(box||e.ctrlKey||e.altKey||e.metaKey)return;
-  if(e.key==='Escape')full(false);else if(e.key===' '&&!btn){e.preventDefault();waiting()?goOn():command('toggle')}else if(e.key==='ArrowLeft'&&e.target.type!=='range')jump(-15000);else if(e.key==='ArrowRight'&&e.target.type!=='range')jump(15000);else if(e.key==='/'){e.preventDefault();full(false);$('#q').focus()}});
+document.addEventListener('keydown',e=>{if($('#ai').open||$('#mics').open)return;const box=/^(INPUT|SELECT)$/.test(e.target.tagName)&&e.target.type!=='range',btn=e.target.tagName==='BUTTON';if(box||e.ctrlKey||e.altKey||e.metaKey)return;
+  if(e.key==='Escape')full(false);else if(e.key===' '&&!btn){e.preventDefault();waiting()?goOn():command('toggle')}else if(e.key==='ArrowLeft'&&e.target.type!=='range')jump(-15000);else if(e.key==='ArrowRight'&&e.target.type!=='range')jump(15000);else if((e.key==='t'||e.key==='T')&&M.dj&&!$('#bmix').hidden)mic('talk',{on:!M.talk});else if(e.key==='/'){e.preventDefault();full(false);$('#q').focus()}});
 
 // Alt+← and the mouse's back button, in Apple Music. A service's own page handles its own.
 const canBack=()=>S.all&&!S.home&&!document.body.classList.contains('full');
@@ -417,8 +467,8 @@ function web(w){const id=w.service,was=S.web[id];
   else{S.web[id]={...w,at:performance.now()};if(!S.active||w.status==='Playing'&&was?.status!=='Playing')S.active=id}
   if(!!was!==!!w.open&&(S.home||S.svc===id)||was?.status!==w.status&&S.svc==='all'&&!S.home&&A.at===0)show();paint()}
 on('queue',d=>{S.q=d;if(d.note)toast(d.note);if(d.state==='on')S.you=null;if(!S.home&&(S.all?S.tab!=='you':S.svc==='all'))show();paint()});
-on('hello',d=>{S.q=d.queue;K.list=d.saved_queues;Object.assign(KA,d.karaoke);karaoke();asked=null;S.web={};S.active='';know(d);for(const w of d.web)web(w);if(!S.asked){S.asked=true;if(!SERVICES.some(s=>ready(s.id)))S.home=true}show();paint()});
-on('web',web);on('karaoke',d=>{const was=KA.ai.doing;Object.assign(KA,d);karaoke();if(d.say)toast(d.say);else if(was&&!d.ai.doing&&!$('#ai').open&&(d.ai.error||d.ai.installed))toast(d.ai.error||'The AI voice removal is ready.')});on('l',l=>{target=l});
+on('hello',d=>{S.q=d.queue;K.list=d.saved_queues;Object.assign(KA,d.karaoke);karaoke();Object.assign(M,d.mics);mics();asked=null;S.web={};S.active='';know(d);for(const w of d.web)web(w);if(!S.asked){S.asked=true;if(!SERVICES.some(s=>ready(s.id)))S.home=true}show();paint()});
+on('web',web);on('mics',micNews);on('miclevel',micLevel);on('karaoke',d=>{const was=KA.ai.doing;Object.assign(KA,d);karaoke();if(d.say)toast(d.say);else if(was&&!d.ai.doing&&!$('#ai').open&&(d.ai.error||d.ai.installed))toast(d.ai.error||'The AI voice removal is ready.')});on('l',l=>{target=l});
 $('#accounts').onclick=()=>{S.home=!S.home;show()};
 ev.onerror=()=>{$('#bsub').textContent='Nightdeck stopped. Start it again from the app menu.'};
 show();paint();
