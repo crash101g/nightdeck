@@ -1,6 +1,6 @@
 # Live microphones
 
-Sing over the music with a phone or a USB microphone, alone or as a duet. Open the big player and press **Microphones**.
+Sing over the music with a phone or a USB microphone, alone or as a duet. Open the big player and press **Mic**.
 
 > **Early test version.** It works with an iPhone 15 Pro Max and an iPhone 16 Pro Max. The measurements below used Chrome on a PC standing in for a phone.
 > A real Android phone and a real USB microphone are still to be tried.
@@ -33,8 +33,9 @@ compressor, volume, echo and reverb, limiter, and a hard stop at 95% of full lev
 **Why a data channel and not a WebRTC call?** A call uses codecs, echo cancelling and a buffer made for talking. Here raw 16-bit
 sound goes out in packets of about 5 ms, and a late packet is skipped instead of holding up the rest.
 
-**The buffer for phones** keeps as few packets as the Wi-Fi allows: one more after a gap, one less after a calm time. Extra ones
-are taken out between words.
+**The buffer for phones** follows how the Wi-Fi usually behaves: enough packets for nearly all of the last 4 seconds to be in time,
+and at most about 40 ms on Normal and Automatic, 20 ms on Fastest. A rare hiccup is heard as a very short gap instead of making the
+singer late from then on. Whatever is not needed is left out within a fraction of a second.
 
 **Feedback guard:** a loud, pure tone that holds its pitch within 0.4% for half a second is taken for feedback, and a narrow
 notch is put on it for 25 seconds. A steady electronic tone or whistle can set it off too. It can be switched off.
@@ -92,6 +93,14 @@ Not in these numbers: the sound card and USB (usually some milliseconds), real W
 
 **Measure your own:** **Measure the delay** plays short chirps on your speakers and times how long they take to come back through
 the microphone. That covers everything between microphone and speaker, plus 3 ms for each metre of air. Pause the music first.
+
+It also says how much of that is Nightdeck and the Wi-Fi, and how much is the phone and the speakers.
+
+**One real measurement:** an iPhone over Wi-Fi gave 174 ms from microphone to speaker. About 47 ms were Nightdeck and the Wi-Fi, and
+127 ms the phone and the speakers. Which of those two takes more is not known yet.
+
+**After Wi-Fi hiccups** (simulated: 70 ms, every 3 seconds): about 16 ms waiting in the buffer and output. Up to 1.9.0-test49 this
+climbed to about 63 ms and stayed there. On a busy PC, Nightdeck's part for a phone was 28 to 39 ms instead of 37 to 58 ms.
 
 **Buffer:** Fastest 1.3 ms, Normal 2.7 ms, Safe 5.3 ms, Safest 10.7 ms at a time. Automatic starts at Normal and grows when sound
 keeps coming too late.

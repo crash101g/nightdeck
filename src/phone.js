@@ -20,7 +20,7 @@ async function sound() {
   context.createMediaStreamSource(stream).connect(node).connect(silent).connect(context.destination);
   node.port.onmessage = ({ data }) => {
     top_ = Math.max(top_, data.top); number = (number + 1) >>> 0;
-    if (muted || channel?.readyState !== 'open' || channel.bufferedAmount > 6000) return;  // late sound is worse than none
+    if (muted || channel?.readyState !== 'open' || channel.bufferedAmount > 2600) return;  // late sound is worse than none
     const out = new Uint8Array(8 + data.box.byteLength), head = new DataView(out.buffer);
     head.setUint32(0, number, true); head.setUint16(4, Math.round(context.sampleRate / 10), true); out.set(new Uint8Array(data.box), 8); channel.send(out);
   };

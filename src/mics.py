@@ -22,7 +22,7 @@ import time
 import qr
 import strip
 
-BUFFERS = {"fast": (64, 0), "normal": (128, 0), "safe": (256, 1), "extra": (512, 3)}  # samples in one go; packets always kept for phones
+BUFFERS = {"fast": (64, 0), "normal": (128, 1), "safe": (256, 2), "extra": (512, 3)}  # samples in one go; how careful with the Wi-Fi of phones
 STEPS = list(BUFFERS)
 HEAR = 16000  # what the meters and the feedback guard listen at
 QUIET = {"stdin": subprocess.DEVNULL, "stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL}
@@ -113,7 +113,7 @@ class Mics:
         try:
             with open(self.file, encoding="utf-8") as f:
                 got = json.load(f)
-            self.buffer = got["buffer"] if got.get("buffer") in BUFFERS else "normal"
+            self.buffer = got["buffer"] if got.get("buffer") in BUFFERS and got.get("auto") is False else "normal"  # automatic starts over each time
             self.auto, self.music = got.get("auto") is not False, min(100, max(0, int(got.get("music", 100))))
             self.low, self.sense = min(100, max(0, int(got.get("low", 55)))), min(100, max(0, int(got.get("sense", 50))))
             self.saved = {str(key)[:200]: strip.clean({"boost": strip.PHONE_BOOST if key.startswith("phone ") else 0, **one}) for key, one in list(got.get("mics", {}).items())[:50]}
@@ -322,7 +322,7 @@ class Mics:
 
     def again(self):
         """A new buffer size: every chain starts over."""
-        self.order({"do": "buffer", "floor": BUFFERS[self.buffer][1]})
+        self.order({"do": "buffer", "care": 1 if self.auto else BUFFERS[self.buffer][1]})
         for one in self.mics.values():
             self.stop(one)
         self.settle()
@@ -485,7 +485,7 @@ class Mics:
         self.phones = subprocess.Popen([sys.executable, "-I", os.path.join(os.path.dirname(os.path.realpath(__file__)), "phones.py"),
                                         os.path.join(self.data, "phones"), self.address], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, env=env)
         threading.Thread(target=self.hear_phones, args=(self.phones,), daemon=True).start()
-        self.order({"do": "buffer", "floor": BUFFERS[self.buffer][1]})
+        self.order({"do": "buffer", "care": 1 if self.auto else BUFFERS[self.buffer][1]})
         self.tell()
 
     def order(self, what):
@@ -595,6 +595,8 @@ class Mics:
                 process.wait()
             one.measured = self.find_echo(heard, chirp, rate, times) or {"error": "The microphone did not hear the test sound. Pause the music, turn the "
                                                                          "speakers up, hold the microphone near them and try again."}
+            if "ms" in one.measured and (s := one.stats):  # how much of it is Nightdeck and the Wi-Fi
+                one.measured["ours"] = min(round(one.measured["ms"]), round((s.get("rtt") or 0) / 2 + s["packet"] + s["buffer"] + s["card"] + s["gulp"]))
         except (OSError, ValueError, subprocess.SubprocessError) as error:
             self.log("microphones:", repr(error))
             one.measured = {"error": "The test did not work."}

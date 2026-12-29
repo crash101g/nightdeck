@@ -111,12 +111,14 @@ class Pulse:
 
 class Voice:
     """Plays one phone. The network delivers unevenly, so a few packets wait here. How many follows from what the network
-    does: one more after a gap, and one less after a calm time, which grows each time that turns out to be too few. Those that
-    are never needed are left out, which also makes up for a phone whose clock runs a little fast."""
+    usually does: enough for nearly all packets of the last seconds. A rare hiccup is heard as a short gap, and does not make the
+    singer late from then on. Those that are never needed are left out, which also makes up for a phone whose clock runs fast."""
+    REACH = {0: (0.97, 3), 1: (0.98, 7), 2: (0.995, 11), 3: (0.999, 16)}  # care: share of packets in time, most packets to wait for
     BIT = 64  # samples handed over at a time
 
-    def __init__(self, number, sink, floor, gulp):
-        self.number, self.sink, self.floor, self.gulp = number, sink, floor, gulp
+    def __init__(self, number, sink, care, gulp):
+        self.number, self.sink, self.care, self.gulp = number, sink, care, gulp
+        self.late, self.count = collections.deque(maxlen=800), 0  # when the last packets came, against when they were made
         self.waiting, self.lock, self.next, self.newest, self.arrived = {}, threading.Lock(), None, 0, 0.0
         self.size, self.rate, self.extra, self.gaps, self.lost, self.fill, self.card = 256, 48000, 1, 0, 0, 0, 0.0
         self.about, self.alive = {}, True
@@ -135,10 +137,22 @@ class Voice:
                 self.waiting.clear()
                 self.next = None
                 self.rate, self.size = rate * 10, (len(data) - 8) // 2
+                self.late.clear()
             if self.next is None or number >= self.next:
                 self.waiting[number] = data[8:]
                 self.newest = max(self.newest, number) if self.next is not None else number
             self.arrived = time.monotonic()
+            self.late.append(self.arrived - number * self.size / self.rate)
+            self.count += 1
+            if self.count % 40 == 0 or len(self.late) == 20:
+                self.extra = self.usual()
+
+    def usual(self):
+        """How many packets to keep besides the one being played."""
+        share, most = self.REACH[self.care]
+        late = sorted(self.late)
+        wait = late[int((len(late) - 1) * share)] - late[0]
+        return min(most, max(1 if self.care else 0, round(wait * self.rate / self.size + 0.3)))
 
     def open(self):
         for door in (Alsa, Pulse):
@@ -161,8 +175,7 @@ class Voice:
 
     def run(self):
         out, made_for, last, holding = None, None, None, True
-        lows = collections.deque(maxlen=60)  # a third of a second
-        calm, patience, lowered = time.monotonic(), 20, 0.0
+        lows, since = collections.deque(maxlen=30), 0  # a sixth of a second
         try:
             while self.alive:
                 with self.lock:
@@ -180,7 +193,7 @@ class Voice:
                     if self.next is None and self.waiting:
                         self.next = min(self.waiting)
                     have = max(0, self.newest - self.next + 1) if self.waiting else 0
-                    want = max(1, self.floor + self.extra)
+                    want = 1 + self.extra
                     block = None
                     if holding and have >= want:  # start with exactly as many as wanted
                         while have > want:
@@ -196,31 +209,30 @@ class Voice:
                             block = self.blend(last, nothing) if last else nothing
                         lows.append(have - 1)
                         spare = min(lows) - (want - 1) if len(lows) == lows.maxlen else 0
-                        while spare > 0 and (more := self.waiting.pop(self.next, None)):  # always more than needed: less delay
-                            self.next += 1
-                            lows.clear()
-                            quiet = max(max(sound := array.array("h", more)), -min(sound)) < 400
-                            block = more if quiet else self.blend(block, more)
-                            spare = spare - 1 if quiet else 0  # between words all at once, while singing one packet at a time
+                        since += 1
+                        if spare > 0:  # always more than needed: less delay
+                            quiet = max(max(sound := array.array("h", block)), -min(sound)) < 400
+                            leave = spare if quiet or spare > 3 else 1 if since > 12 else 0  # far behind: one jump, else step by step
+                            more = self.waiting.get(self.next + leave - 1) if leave else None
+                            if more:
+                                for _ in range(leave):
+                                    self.waiting.pop(self.next, None)
+                                    self.next += 1
+                                block, since = self.blend(block, more), 0
+                                lows = collections.deque((low - leave for low in lows), lows.maxlen)
                     self.fill = have
-                now = time.monotonic()
                 if block is None:
                     if not holding:
                         holding = True
                         lows.clear()
                         if fresh:  # the network was late, not the phone switched off
                             self.gaps += 1
-                            self.extra = min(16, self.extra + 1)
-                            patience = min(600, patience * 3) if now - lowered < 30 else patience
-                            calm = now
                         block = self.blend(last, nothing) if last else nothing
                     last = None
                 elif back:
                     last, block = block, self.blend(nothing, block)
                 else:
                     last = block
-                if now - calm > patience and self.extra > 0:
-                    self.extra, calm, lowered = self.extra - 1, now, now
                 if block is None:  # look again soon: the next packet may be there any moment
                     out.write(bytes(self.BIT * 2))
                 else:
@@ -242,7 +254,7 @@ class Voice:
 class Phones:
     def __init__(self, folder, address):
         self.folder, self.address, self.lock = folder, address, threading.RLock()
-        self.pair, self.until, self.phones, self.voices, self.sinks, self.floor = "", 0, {}, {}, {}, 0
+        self.pair, self.until, self.phones, self.voices, self.sinks, self.care = "", 0, {}, {}, {}, 1
         self.failed, self.relay, self.answers, self.key = collections.deque(maxlen=60), None, {}, secrets.token_urlsafe(32)
 
     def certificate(self):
@@ -345,11 +357,11 @@ class Phones:
         elif do == "remove":
             self.remove(number)
         elif do == "buffer":
-            self.floor = min(16, max(0, int(what["floor"])))
+            self.care = min(3, max(0, int(what["care"])))
             for voice in list(self.voices.values()):
-                voice.floor = self.floor
+                voice.care = self.care
         elif do == "play" and number in self.phones:
-            old, self.voices[number] = self.voices.get(number), Voice(number, what["sink"], self.floor, int(what["gulp"]))
+            old, self.voices[number] = self.voices.get(number), Voice(number, what["sink"], self.care, int(what["gulp"]))
             if old:
                 old.alive = False
         elif do == "stop" and (voice := self.voices.pop(number, None)):
