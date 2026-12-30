@@ -2,7 +2,7 @@
 """Off until the user turns it on. Then one more door opens, https only and on this computer's home network address alone. Each
 device is let in once with a code from this computer's screen, and gets a key of its own that can be taken away again.
 
-A device can search, play, change the queue, read lyrics, use karaoke and the mixer, and set the volume. It never gets to accounts
+A device can search, play, change the queue, read lyrics, use karaoke and the mixer, set the volume, and play the music itself. It never gets to accounts
 and sign-ins, the services' own pages, installing the AI, letting in others, or anything that isn't named in MAY."""
 import collections
 import hashlib
@@ -30,11 +30,11 @@ CODE_FOR = 600  # seconds a code is good for
 MOST = 12  # devices that are remembered
 KEEP = 60 * 86400  # a device that was not used for this long has to be let in again
 CROWD = 80  # connections at once
-MAY = {"/web/do", "/search", "/channels", "/channel", "/library", "/lyrics", "/cover", "/suggest", "/queue", "/saved", "/karaoke", "/mics", "/volume", "/leave"}
+MAY = {"/web/do", "/search", "/channels", "/channel", "/library", "/lyrics", "/cover", "/suggest", "/queue", "/saved", "/karaoke", "/mics", "/volume", "/sound", "/leave"}
 MIC = {"settings", "mute", "music", "dj", "talk"}  # the mixer; adding and testing microphones is done on the computer
-NEWS = {b"queue", b"web", b"karaoke", b"mics", b"miclevel"}
+NEWS = {b"queue", b"web", b"karaoke", b"mics", b"miclevel", b"sound"}
 OPEN = {"/remote.js": "text/javascript; charset=utf-8", "/nightdeck.svg": "image/svg+xml"}  # for a device that isn't in yet
-INSIDE = {"/app.js": "text/javascript; charset=utf-8", "/app.css": "text/css; charset=utf-8"}
+INSIDE = {"/listen-sound.js": "text/javascript; charset=utf-8", "/app.js": "text/javascript; charset=utf-8", "/app.css": "text/css; charset=utf-8"}
 
 
 def plain(mixer):
@@ -52,8 +52,9 @@ def volume(new=None):
 
 
 class Remote:
-    def __init__(self, data, hub, log, app, server, handler):
+    def __init__(self, data, hub, log, app, server, handler, sound=None):
         self.data, self.file, self.hub, self.log, self.app = data, os.path.join(data, "remote.json"), hub, log, app
+        self.sound = sound
         self.make, self.handler = server, type("Door", (Guard, handler), {"remote": self})
         self.lock, self.turning = threading.RLock(), threading.Lock()
         self.server, self.address, self.error, self.mark = None, "", "", ""
@@ -288,11 +289,50 @@ class Guard:
                     return self.events()
                 finally:
                     self.remote.present(self.device, -1)
+            if path == "/listen":
+                return self.listen()
             if path.startswith("/webart/"):
                 return self.cover(path[8:])
             self.reply(404)
         except (ConnectionError, TimeoutError, ssl.SSLError):
             pass
+
+    def listen(self):
+        """The music itself, as plain sound without an end. See listen.py."""
+        if self.headers.get("Sec-Fetch-Site", "same-origin") != "same-origin":
+            return self.refuse(403, "no")
+        sound = self.remote.sound
+        try:
+            key, box, bell = sound.join(self.device)
+        except RuntimeError as error:
+            return self.refuse(409, str(error))
+        self.close_connection = True
+        try:
+            self.connection.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+            self.connection.setsockopt(socket.SOL_SOCKET, socket.SO_SNDBUF, 65536)  # what waits here is only late
+            self.timeout = 5  # a device that takes nothing for this long is asleep or gone
+            self.connection.settimeout(5)
+            self.send_response(200)
+            for name, value in (("Content-Type", "application/octet-stream"), ("Cache-Control", "no-store"), ("X-Content-Type-Options", "nosniff"), ("Connection", "close")):
+                self.send_header(name, value)
+            self.end_headers()
+            looked = 0
+            while not sound.closed:
+                bell.wait(0.5)
+                bell.clear()
+                blocks = []
+                while box:
+                    blocks.append(box.popleft())
+                if blocks:
+                    self.wfile.write(b"".join(blocks))
+                if time.monotonic() - looked > 0.5:
+                    looked = time.monotonic()
+                    if self.gone():
+                        break
+        except OSError:
+            pass
+        finally:
+            sound.leave(key)
 
     def do_POST(self):
         length = self.headers.get("Content-Length") or ""

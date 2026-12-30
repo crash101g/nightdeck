@@ -36,12 +36,13 @@ from gi.repository import Gio, GLib
 
 HERE = os.path.dirname(os.path.realpath(__file__))
 sys.path.insert(0, HERE)  # our own files; Python was told to look nowhere else
+import listen  # noqa: E402
 import mics  # noqa: E402
 import remote  # noqa: E402
 
 MARK = str(os.stat(__file__).st_mtime_ns)  # tells an updated Nightdeck from the one that is still running
 
-VERSION = "1.10.0-test51"
+VERSION = "1.11.0-test52"
 NAME = "nightdeck-one-window"  # its own folders, so the installed Nightdeck and its sign-ins are left alone
 DATA = os.path.join(os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share"), NAME)
 RUNTIME = os.path.join(os.environ.get("XDG_RUNTIME_DIR") or DATA, NAME)
@@ -2496,7 +2497,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self.send_header("Content-Type", "text/event-stream")
             self.send_header("Cache-Control", "no-store")
             self.end_headers()
-            first = {"web": WEBPLAYERS.all(), "version": VERSION, "queue": DECK.public(), "saved_queues": SAVED.public(), "karaoke": KARAOKE.public(), "mics": MICS.public(), **WEBPLAYERS.accounts()}
+            first = {"web": WEBPLAYERS.all(), "version": VERSION, "queue": DECK.public(), "saved_queues": SAVED.public(), "karaoke": KARAOKE.public(), "mics": MICS.public(), "sound": LISTEN.public(), **WEBPLAYERS.accounts()}
             self.wfile.write(f"event: hello\ndata: {json.dumps(self.first(first))}\n\n".encode())
             self.wfile.flush()
             quiet, looked = 0, time.monotonic()
@@ -2554,6 +2555,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
             if path == "/web/do":
                 WEBPLAYERS.command(data["service"], data["action"], float(data.get("value", 0)))
                 return self.reply(200, {})
+            if path == "/sound":
+                LISTEN.speakers(bool(data["speakers"]))
+                return self.reply(200, LISTEN.public())
             if path == "/look":
                 return self.reply(200, {"out": WEBPLAYERS.look(data["service"]), "bar": WEBPLAYERS.viewed(data["service"]).bar})
             if path == "/bar":
@@ -2758,7 +2762,7 @@ def tell(message):
 
 
 def main():
-    global WEBPLAYERS, LEVELS, DECK, HISTORY, SETTINGS, SAVED, MICS, REMOTE
+    global WEBPLAYERS, LEVELS, DECK, HISTORY, SETTINGS, SAVED, MICS, REMOTE, LISTEN
     if "--version" in sys.argv:
         return print("Nightdeck", VERSION)
     os.umask(0o077)
@@ -2778,7 +2782,8 @@ def main():
     LEVELS, HISTORY, SAVED, DECK = Levels(), History(), Saved(), Deck()
     app.browser.screen = Screen()
     MICS = mics.Mics(DATA, RUNTIME, HUB, log, app.browser, Control, KARAOKE.ours, lambda: bool(KARAOKE.worker))
-    REMOTE = remote.Remote(DATA, HUB, log, app, Server, Handler)
+    LISTEN = listen.Listen(RUNTIME, HUB, log, WEB, WEBPLAYERS.pause_all)
+    REMOTE = remote.Remote(DATA, HUB, log, app, Server, Handler, LISTEN)
     threading.Thread(target=REMOTE.again, daemon=True).start()
     if "applemusic" in WEBPLAYERS.accounts()["ready"]:  # have it loaded before the first song is picked
         threading.Thread(target=WEBPLAYERS.hide, args=("applemusic",), daemon=True).start()  # the others when first opened: each takes memory
@@ -2793,6 +2798,7 @@ def main():
         KARAOKE.hush()  # what it still has to play would sound on after the window is gone
         WEBPLAYERS.close()
         MICS.close()
+        LISTEN.close()
         KARAOKE.close()
         app.browser.close("player", app.ui, 3)
         app.browser.screen.close()

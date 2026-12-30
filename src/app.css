@@ -234,3 +234,5 @@ body.floatonly #club .wash{animation:float 24s ease-in-out infinite alternate}bo
 #far .fine{text-align:left;margin:0}
 @media (max-width:420px){.fctl{gap:4px}.fctl button{width:54px;height:54px}#fmix{padding:10px 8px;gap:8px 12px}#fmix input{width:84px}#fmix .one{gap:8px}}
 @media (max-width:760px){#toast{width:max-content;max-width:calc(100vw - 32px)}}
+.sound{display:flex;gap:10px;align-items:center;justify-content:center;flex-wrap:wrap;font-weight:600;font-size:15px;color:#ddd}.sound[hidden]{display:none}#bar .sound{grid-column:1/-1}.sound .text{padding:8px 16px;font-size:15px}.sound .text[aria-pressed=true]{background:#fff;color:#0b0713}
+@media (max-width:760px){#bar .sound{grid-row:3}#bar .mixer{grid-row:4;padding:0}}

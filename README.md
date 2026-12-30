@@ -6,11 +6,12 @@
 SoundCloud and Amazon Music at once, drag songs from any of them into one queue, and press play. The same search finds
 SiriusXM channels too. Free and open source, for Linux.
 
-**New: run the night from your phone.** Open Nightdeck in the browser of a phone, a tablet or another computer at home. Search, queue
-songs, follow the lyrics and switch on karaoke from the sofa, while the music plays on your PC. Nothing to install on them.
-[How it works](DEVICES.md)
+**New: the music comes with you.** Open Nightdeck in the browser of a phone, a tablet or another computer at home, with nothing to install.
+- **It's the remote.** Search every service, queue songs, follow the lyrics and switch on karaoke from the sofa.
+- **It's the speaker, too.** One tap plays the music on your phone, on the PC or on both.
+- **It's yours to share.** Friends scan a code and add songs to the same queue. [How it works](DEVICES.md)
 
-<img src="docs/devices.webp" alt="Nightdeck on two phones: a search with buttons for each service, and the big player with scrolling lyrics and karaoke">
+<img src="docs/devices.webp" alt="Nightdeck on three phones: a search with buttons for each service, the big player, and scrolling lyrics with karaoke. The sound is set to This iPhone">
 
 **And take the mic.**
 - **Your phone is the microphone.** Scan a QR code and sing, with nothing to install. Add a friend's phone for a duet. Works with
@@ -71,8 +72,11 @@ songs, follow the lyrics and switch on karaoke from the sofa, while the music pl
 **Hand it around**
 - **Control from other devices, an early test.** Press **Devices**, then **Turn on**, and scan the code with a phone or type it on
   another computer. Everyone shares one player and one queue. It is off until you turn it on, works only on your home network, and
-  lets in only the devices you give a code. Confirmed on an iPhone 15 Pro Max with Chrome; Android, Mac and Windows still need
-  their first real tests. [What works and how it is protected](DEVICES.md)
+  lets in only the devices you give a code.
+- **Hear it there.** Under the player, choose where the sound plays: the computer, your device, or both. The device is about half a
+  second behind, and its page has to stay open.
+- Both are confirmed on an iPhone 15 Pro Max with Chrome; Android, Mac and Windows still need their first real tests.
+  [What works and how it is protected](DEVICES.md)
 
 ## Where things stand
 
@@ -88,7 +92,7 @@ songs, follow the lyrics and switch on karaoke from the sofa, while the music pl
 **What it can't do**
 - It doesn't give you music you don't already have access to. You need your own account or subscription for each service.
 - It doesn't remove ads or get around a plan's limits.
-- Other devices control Nightdeck, but the sound always comes from the computer it runs on.
+- It has to stay open on the computer. Your other devices control and play it, but only at home, not on the go.
 - There is a short silence when the next song is on another service.
 
 ## Karaoke in detail
@@ -105,7 +109,7 @@ Karaoke needs PipeWire. How well it works differs from song to song.
 
 ## Where this is going
 
-**All you need is a web browser.** The first step is in: phones, tablets and other computers at home can control Nightdeck. Next could
+**All you need is a web browser.** The first step is in: phones, tablets and other computers at home can control Nightdeck and play its music. Next could
 come the services' own pages on those devices, and starting Nightdeck without a window. After that, a native macOS version is
 planned, and possibly one for Windows. There are no dates yet; the [roadmap](ROADMAP.md) has the details.
 

@@ -1,9 +1,9 @@
 # Nightdeck on your other devices
 
-Control Nightdeck from the browser of a phone, tablet or another computer. The sound comes from the Nightdeck computer, and Nightdeck
-has to stay open there. It is off until you turn it on: press **Devices**, then **Turn on**.
+Control Nightdeck from the browser of a phone, tablet or another computer. The sound comes from the Nightdeck computer, from the
+device, or from both. Nightdeck has to stay open on the computer. It is off until you turn it on: press **Devices**, then **Turn on**.
 
-> **Early test version.** It works on an iPhone 15 Pro Max with Chrome. Safari, Android phones, Windows and macOS are still to be
+> **Early test version.** Control and sound work on an iPhone 15 Pro Max with Chrome. Safari, Android phones, Windows and macOS are still to be
 > tried on real devices; so far Chrome on Linux stood in for them.
 
 | On a device | |
@@ -14,9 +14,22 @@ has to stay open there. It is off until you turn it on: press **Devices**, then 
 | Mixer and DJ mode, while a microphone is on | Yes |
 | The services' own pages (Spotify, YouTube Music and so on) | Not yet |
 | Accounts and sign-ins, adding microphones, installing the AI, letting in devices | Only on the computer |
-| Music from the device's own speakers | No |
+| Music from the device's own speakers | Yes |
 
 Everyone shares one player and one queue.
+
+## The music on the device
+
+Under the player, **Sound on** has two buttons: **Computer** and the device itself. Press the device's button and the music plays there
+too. Then press **Computer** to switch the computer's speakers off, which silences every program on it. Up to 4 devices can listen.
+
+- **It comes about half a second later** than on the computer, so both in one room sound like an echo.
+- **Keep the page open and the screen on.** Whether the music goes on with a locked screen depends on the phone.
+- **If the last listener is lost** while the computer's speakers are off, the music pauses and the speakers are switched on again.
+- **Only the music goes along,** with karaoke if it is on. Other programs and live microphones are not in it.
+- It is plain sound of about 1.5 Mbit/s for each device, sent encrypted over your own network. Nothing is recorded or saved.
+- Each service has its own terms. This is meant for you, at home.
+- It needs PipeWire with `pw-record`, `pw-link` and `pw-dump` (package `pipewire-bin`).
 
 ## Security
 
@@ -29,7 +42,7 @@ Everyone shares one player and one queue.
   computer, compare the fingerprint under **Is it really this computer?**
 - **It stays on for next time,** but only at the same network address. Otherwise it stays off until you turn it on.
 
-Someone you let in can play music, change the volume and change or delete saved queues. Use this only on networks you trust.
+Someone you let in can play music, listen to it, switch the computer's speakers off and on, change the volume and change or delete saved queues. Use this only on networks you trust.
 
 ## If a device can't open the page
 

@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Nightdeck</title>
-<meta name="description" content="Apple Music, Spotify, YouTube Music, SoundCloud, Amazon Music and SiriusXM in one window on your Linux PC. Search them all at once, drag songs from any of them into one queue, and sing along with scrolling lyrics, experimental karaoke and your phone as the microphone or the remote. Free, open source and under development.">
+<meta name="description" content="Apple Music, Spotify, YouTube Music, SoundCloud, Amazon Music and SiriusXM in one window on your Linux PC. Search them all at once, drag songs from any of them into one queue, and sing along with scrolling lyrics, experimental karaoke and your phone as the remote, the speaker or the microphone. Free, open source and under development.">
 <meta property="og:title" content="Nightdeck: every music service you pay for, in one window">
-<meta property="og:description" content="Search them all at once. Drag songs from any of them into one queue. Sing along with scrolling lyrics, AI karaoke on your own PC, and your phone as the microphone or the remote. Free and open source for Linux, under development.">
+<meta property="og:description" content="Search them all at once. Drag songs from any of them into one queue. Sing along with scrolling lyrics, AI karaoke on your own PC, and your phone as the remote, the speaker or the microphone. Free and open source for Linux, under development.">
 <meta property="og:image" content="https://crash101g.github.io/nightdeck/social.jpg">
 <meta property="og:url" content="https://crash101g.github.io/nightdeck/">
 <meta name="twitter:card" content="summary_large_image">
@@ -46,6 +46,7 @@ nav b{font:600 19px Unbounded,sans-serif;margin-right:auto}nav a{min-height:44px
 .pair>div{display:grid;gap:18px}.pair p{color:var(--dim)}
 .flip{grid-template-columns:minmax(0,8fr) minmax(0,5fr)}.flip>div{order:2}
 .sing{background:radial-gradient(70% 60% at 85% 0,#7c3a1c 0,transparent 100%),radial-gradient(60% 60% at 0 90%,#4b1f78 0,transparent 100%),var(--bg)}.sing .shot{margin-top:40px}.sing .lead{font-size:clamp(18px,1.7vw,21px);color:#e5dbef}.small{margin-top:32px;font-size:15px;color:var(--dim);max-width:86ch}
+.gap{margin-top:40px}.lead.wide{font-size:clamp(18px,1.7vw,21px);color:#e5dbef}
 .plum{background:var(--plum)}.ember{background:var(--ember)}
 .full{padding:0;background:#000}.full div{padding:44px max(5vw,18px) 60px;text-align:center}.full p{margin:12px auto 0;color:#e5dbef}
 
@@ -80,11 +81,11 @@ footer{padding:36px max(5vw,18px) 48px;background:#000;color:var(--dim);font-siz
   <span class="orb" style="--c:#fff1c466;--t:15s;width:34px;height:34px;right:18%;top:13%"></span>
   <span class="orb" style="--c:#ff8f5a77;--t:20s;width:58px;height:58px;right:13%;top:46%"></span>
   <div class="in">
-    <nav aria-label="Page"><b>Nightdeck</b><a href="#features">Features</a><a href="#karaoke">Karaoke</a><a href="#microphones">Microphones</a><a href="#devices">Devices</a><a href="#status">What works</a><a href="#next">Roadmap</a><a href="https://github.com/crash101g/nightdeck">GitHub</a></nav>
+    <nav aria-label="Page"><b>Nightdeck</b><a href="#features">Features</a><a href="#devices">On your phone</a><a href="#karaoke">Karaoke</a><a href="#microphones">Microphones</a><a href="#status">What works</a><a href="#next">Roadmap</a><a href="https://github.com/crash101g/nightdeck">GitHub</a></nav>
     <div class="say">
       <span class="stage"><i></i>Under development</span>
       <h1>Every music service you pay for, in one window</h1>
-      <p>Stop hopping between apps. Search them all at once, drag songs from any of them into one queue, and press play. Then turn the singer down, pick up your phone and take the mic, or run the whole night from it. Six services, one beautiful player, on your Linux PC.</p>
+      <p>Stop hopping between apps. Search them all at once, drag songs from any of them into one queue, and press play. Then take it all to your phone: run the queue, hear the music, or grab the mic. Six services, one beautiful player, powered by your Linux PC.</p>
       <div class="go"><a href="https://github.com/crash101g/nightdeck">Get it on GitHub</a><a href="#next">See what’s coming</a></div>
     </div>
     <img class="shot" src="search.webp" width="2880" height="1720" alt="Nightdeck showing 110 results for one search, with sort buttons above them. Each song has buttons for the services that have it, with a plus to queue that version, and the first is playing on Spotify.">
@@ -103,6 +104,18 @@ footer{padding:36px max(5vw,18px) 48px;background:#000;color:var(--dim);font-siz
     <p>The same song becomes one row, so you see at a glance who has it. Sort by newest, title, artist, album or length, and keep scrolling. In the mood for radio? Matching SiriusXM channels wait in the next tab.</p>
     <p>You pick the source. Every service that has the song gets its own button: play it there, stop it there, or press + to line up that exact version while something else plays.</p></div>
   <img class="shot" src="buttons.webp" width="1440" height="960" loading="lazy" alt="Buttons for Apple Music, Spotify, YouTube Music, SoundCloud and Amazon Music next to each song. Each has a play side and a plus side. Spotify is playing one of the songs, and check marks show what is in the queue.">
+</div></section>
+
+<section class="band ember" id="devices"><div class="in">
+  <h2>Now playing in your pocket</h2>
+  <p class="lead wide">Your PC does the work. Your phone gets the whole show: search every service, build the queue, follow the lyrics, and now hear the music right there too. All it takes is a browser.</p>
+  <img class="shot gap" src="devices.webp" width="1800" height="1000" loading="lazy" alt="Nightdeck on three phones: a search with buttons for each service, the big player with album art, and scrolling lyrics with karaoke on. Under each player, Sound on is set to This iPhone.">
+  <div class="facts">
+    <div><h3>One tap moves the music</h3><p>Play it on the computer, on your phone, or on both. Put your headphones on, switch the PC’s speakers off and take the party to the kitchen.</p></div>
+    <div><h3>Everyone gets the remote</h3><p>Scan a code and you’re in, with nothing to install. Friends can add songs from the sofa: one player, one queue, no fighting over the keyboard.</p></div>
+    <div><h3>Your home, your rules</h3><p>It’s off until you turn it on. It stays on your home network, encrypted, and you can take a device off at any time. Nothing is recorded.</p></div>
+  </div>
+  <p class="small">An early test: control and sound both work on an iPhone 15 Pro Max with Chrome. Android, Mac and Windows still need real-world tests. Nightdeck has to stay open on the PC, and the page open on the phone. The phone plays about half a second behind the PC, and the services’ own pages stay on the PC for now. <a href="https://github.com/crash101g/nightdeck/blob/main/DEVICES.md">How it works and how it is protected</a></p>
 </div></section>
 
 <section class="band sing" id="karaoke"><div class="in">
@@ -124,15 +137,6 @@ footer{padding:36px max(5vw,18px) 48px;background:#000;color:var(--dim);font-siz
     <p><strong>Feel like a radio DJ?</strong> Start talking and the music steps back. Stop, and it returns.</p>
     <p class="small" style="margin-top:0">An early test: it works great with an iPhone 15 Pro Max and an iPhone 16 Pro Max. Android phones and USB microphones are built in but still need real-world tests. A phone adds a delay you can hear, and a TV or soundbar can add more. Nightdeck measures it for you.</p></div>
   <img class="shot" src="mics.webp" width="2880" height="1720" loading="lazy" alt="The big player during a duet. Under the controls is a mixer with a volume for Ana, one for Ben and one for the music, and a DJ mode button that is on.">
-</div></section>
-
-<section class="band ember" id="devices"><div class="in pair flip">
-  <div><h2>Run the night from the sofa</h2>
-    <p>Open Nightdeck in the browser of your phone, a tablet or another computer at home. Search every service, line up the next song, follow the lyrics and switch on karaoke. The music keeps playing on your PC.</p>
-    <p>Scan a code and you’re in, with nothing to install. Give a friend a code too: everyone shares one player and one queue.</p>
-    <p>It’s off until you turn it on. It stays on your home network, the connection is encrypted, and you can remove a device at any time.</p>
-    <p class="small" style="margin-top:0">An early test: it works on an iPhone 15 Pro Max with Chrome. Android, Mac and Windows still need real-world tests. The services’ own pages stay on the PC for now, and so does the sound. <a href="https://github.com/crash101g/nightdeck/blob/main/DEVICES.md">How it works and how it is protected</a></p></div>
-  <img class="shot" src="devices.webp" width="1440" height="960" loading="lazy" alt="Nightdeck on two phones. One shows a search with buttons for each service, the other the big player with scrolling lyrics and karaoke on.">
 </div></section>
 
 <section class="band"><div class="in pair flip">
@@ -171,6 +175,7 @@ footer{padding:36px max(5vw,18px) 48px;background:#000;color:var(--dim);font-siz
     <li><b>Mixer and effects</b>A volume for each voice and for the music, with reverb, echo, tone and a guard against feedback.</li>
     <li><b>DJ mode</b>The music goes down while you talk and comes back after.</li>
     <li><b>Control from other devices</b>Use the browser of a phone, tablet or computer at home. Off until you turn it on.</li>
+    <li><b>Music on your phone</b>Hear it on the computer, on your device or on both. Up to four can listen.</li>
     <li><b>Large, sharp album art</b>Nightdeck looks for a large cover, even when a service only gives a small one.</li>
     <li><b>Easy to get around</b>Back, Top, Home and Reload where you need them.</li>
     <li><b>At home on your desktop</b>Its own icon in the app menu and dock. Close the window and the music stops.</li>
@@ -195,7 +200,7 @@ footer{padding:36px max(5vw,18px) 48px;background:#000;color:var(--dim);font-siz
   <h2>Where this is going</h2>
   <p class="lead">The big one comes first. There are no dates yet, and plans can change.</p>
   <ol>
-    <li><div><h3>All you need is a web browser</h3><p>The first step is in: any device at home can be the remote. Next come tests on Android, Mac and Windows, then the services’ own pages on your devices, and starting Nightdeck without a window.</p></div>
+    <li><div><h3>All you need is a web browser</h3><p>The first step is in: any device at home can be the remote, and play the music too. Next come tests on Android, Mac and Windows, then the services’ own pages on your devices, and starting Nightdeck without a window.</p></div>
       <svg viewBox="0 0 210 130" aria-hidden="true"><rect x="6" y="14" width="136" height="86" rx="8" fill="#1d1003"/><rect x="14" y="22" width="120" height="70" rx="3" fill="#25103a"/><circle cx="42" cy="50" r="13" fill="#ff6ac1"/><circle cx="104" cy="70" r="9" fill="#ffc76b"/><path d="M64 44v26l22-13z" fill="#fff"/><path d="M50 116h48l-6-16H56z" fill="#1d1003"/><rect x="152" y="36" width="50" height="88" rx="9" fill="#1d1003"/><rect x="157" y="44" width="40" height="70" rx="3" fill="#3a1a12"/><circle cx="177" cy="66" r="11" fill="#ff8f5a"/><path d="M164 88h26M164 98h16" stroke="#fff" stroke-width="4" stroke-linecap="round"/></svg></li>
     <li><h3>Back to your last search</h3><p>Every service has Back and Home buttons. The shared search should get a Back button too.</p></li>
     <li><h3>Better karaoke</h3><p>Finding ready-made karaoke versions of a song, when a service has one.</p></li>

@@ -64,7 +64,7 @@ function paint(){
 let dragging=null;
 function times(){const p=playing(),d=p?.dur||0,c=dragging??(p?.pos||0),f=d?Math.min(1,c/d):0;
   $('#ffill').style.width=f*100+'%';$('#fknob').style.left=f*100+'%';for(const x of['#bcur','#fcur'])$(x).textContent=fmt(c);for(const x of['#bdur','#fdur'])$(x).textContent=p&&!d&&BY[p.from].live?'Live':fmt(d);
-  if(dragging==null||document.activeElement!==$('#bseek'))$('#bseek').value=f*1000;$('#fseek').setAttribute('aria-valuemax',Math.round(d/1000));$('#fseek').setAttribute('aria-valuenow',Math.round(c/1000));$('#fseek').setAttribute('aria-valuetext',fmt(c));sing(c-(KA.on&&KA.delay||0))}
+  if(dragging==null||document.activeElement!==$('#bseek'))$('#bseek').value=f*1000;$('#fseek').setAttribute('aria-valuemax',Math.round(d/1000));$('#fseek').setAttribute('aria-valuenow',Math.round(c/1000));$('#fseek').setAttribute('aria-valuetext',fmt(c));sing(c-(KA.on&&KA.delay||0)-(HERE.on?HERE.delay:0))}
 setInterval(()=>{if(!document.hidden)times()},250);
 
 /* ---------- lyrics, in the big player ---------- */
@@ -472,7 +472,7 @@ function farBox(){const box=$('#far'),p=(t,c='')=>h('p',{class:c},t);if(!box.ope
     F.on&&h('section',{},...(F.code?[h('h3',{},'Let in a device'),h('div',{class:'join'},qrPicture(F.picture),h('ol',{},h('li',{},'Connect the device to the same network as this computer.'),h('li',{},'Phone or tablet: point the camera at this code and open the link.'),
         h('li',{},'Computer: open ',h('span',{class:'address'},F.link),' in a browser and type this code: ',h('div',{class:'code'},F.code)),h('li',{},'The browser warns that the page is not private, because it comes from your own computer. Go on anyway (iPhone and Safari: Show Details; others: Advanced).'))),p('The code lets in one device and lasts 10 minutes.','fine')]
       :[h('div',{class:'line'},h('h3',{},'Let in a device'),btn('Show a code',()=>farDo('code'),true))])),
-    F.devices.length>0&&h('section',{},h('h3',{},'Devices that may control Nightdeck'),...F.devices.map(d=>h('div',{class:'line'},h('h3',{},d.name),d.here&&h('span',{class:'fine'},'connected'),btn('Remove',()=>farDo('remove',{id:d.id}),false,{'aria-label':'Remove '+d.name})))),
+    F.devices.length>0&&h('section',{},h('h3',{},'Devices that may control Nightdeck'),...F.devices.map(d=>h('div',{class:'line'},h('h3',{},d.name),d.here&&h('span',{class:'fine'},HERE.who.includes(d.id)?'connected, plays the music':'connected'),btn('Remove',()=>farDo('remove',{id:d.id}),false,{'aria-label':'Remove '+d.name})))),
     F.on&&h('section',{},h('details',{},h('summary',{},'Is it really this computer?'),h('p',{class:'fine'},'The certificate the device shows should have this SHA-256 fingerprint: ',F.mark))),
     h('div',{class:'does line'},btn('Close',()=>box.close()))].filter(Boolean));
   if(was)([...box.querySelectorAll('button')].find(b=>b.textContent===was)||box.querySelector('button')).focus({focusVisible:false})}
@@ -483,18 +483,55 @@ const loudShow=v=>{for(const i of document.querySelectorAll('.loud input'))i.val
 const loudness=()=>{if(document.hidden||performance.now()-loudHeld<3000)return;post('/volume').then(d=>{loudShow(d.volume);for(const x of document.querySelectorAll('.loud'))x.hidden=false}).catch(()=>{})};
 if(REMOTE){$('#fmics').hidden=$('#accounts').hidden=true;const b=$('#devices');b.textContent='Leave';b.title='Take this device off Nightdeck';b.removeAttribute('aria-haspopup');b.onclick=()=>{if(confirm('Leave Nightdeck on this device? You need a new code from the computer to come back.'))post('/leave').then(()=>location.reload()).catch(e=>toast(e.message))};
   for(const i of document.querySelectorAll('.loud input'))i.oninput=()=>{loudHeld=performance.now();loudShow(i.value);clearTimeout(loudTimer);loudTimer=setTimeout(()=>tryIt(()=>post('/volume',{value:+i.value})),80)};
+  for(const x of document.querySelectorAll('.loud span'))x.textContent='Computer volume';
   setInterval(loudness,5000);document.addEventListener('visibilitychange',loudness)}
 
+// Where the sound plays: on the computer, on this device, or on both.
+const HERE={on:false,going:false,delay:0,ctx:null,node:null,stop:null,awake:null,speakers:true,who:[]};
+const THIS=/iPhone/.test(navigator.userAgent)?'This iPhone':/iPad/.test(navigator.userAgent)?'This iPad':/Android|Mobile/.test(navigator.userAgent)?'This phone':'This device';
+function sound(){for(const box of document.querySelectorAll('.sound')){const tab=(t,on,f,title)=>btn(t,f,false,{'aria-pressed':String(on),title});
+  box.hidden=!REMOTE&&HERE.speakers;
+  if(REMOTE)box.replaceChildren(h('span',{},'Sound on'),tab('Computer',HERE.speakers,()=>speakers(!HERE.speakers),'Switches the speakers of the computer on or off, for all its sounds'),tab(HERE.on&&!HERE.going?'Connecting…':THIS,HERE.on,()=>HERE.on?hereOff():hereOn(),'Plays the music here. It comes about half a second later than on the computer'));
+  else box.replaceChildren(h('span',{},'The speakers are off. The music plays on another device.'),btn('Turn the speakers on',()=>speakers(true),true))}}
+const soundNews=d=>{HERE.speakers=d.speakers;HERE.who=d.listening;sound();if(!REMOTE)farBox()};
+const speakers=on=>tryIt(async()=>{if(!on&&REMOTE&&!HERE.on)return toast('Turn on “'+THIS+'” first, or nobody hears the music.');soundNews(await post('/sound',{speakers:on}))});
+const stayAwake=async()=>{try{HERE.awake=await navigator.wakeLock?.request('screen')}catch{}};
+async function hereOn(){
+  if(!window.AudioWorkletNode)return toast('This browser can’t play the sound here. Update it, or try another one.');
+  HERE.on=true;sound();
+  try{
+    try{if(navigator.audioSession)navigator.audioSession.type='playback'}catch{}  // or an iPhone's silent switch would silence it
+    if(!HERE.ctx){const c=HERE.ctx=new AudioContext({latencyHint:'playback'});c.resume();await c.audioWorklet.addModule('/listen-sound.js');
+      HERE.node=new AudioWorkletNode(c,'play',{numberOfInputs:0,outputChannelCount:[2]});HERE.node.connect(c.destination);
+      HERE.node.port.onmessage=({data:d})=>{HERE.delay=(d.store+(c.outputLatency||c.baseLatency||0)+.08)*1000;HERE.gaps=d.gaps;if(d.going!==HERE.going){HERE.going=d.going;sound()}};
+      c.onstatechange=()=>{if(HERE.on&&c.state!=='running'&&!document.hidden)c.resume()}}
+    await HERE.ctx.resume();stayAwake();hereRun();
+  }catch(e){hereOff();toast('The sound did not start here: '+e.message)}}
+async function hereRun(){
+  if(HERE.stop)return;const stop=HERE.stop=new AbortController();
+  while(HERE.on&&HERE.stop===stop){
+    try{HERE.node.port.postMessage('clear');const r=await fetch('/listen',{signal:stop.signal,cache:'no-store'});
+      if(r.status===409){const e=await r.json().catch(()=>({}));toast(e.error||'The sound can’t play here.');HERE.stop=null;return hereOff()}
+      if(!r.ok)throw Error();const from=r.body.getReader();let rest=new Uint8Array(0);
+      for(;;){const {done,value}=await from.read();if(done)break;const all=new Uint8Array(rest.length+value.length);all.set(rest);all.set(value,rest.length);const n=all.length-all.length%4;rest=all.slice(n);if(n){const b=all.slice(0,n).buffer;HERE.node.port.postMessage(b,[b])}}
+    }catch{}
+    if(HERE.on&&HERE.stop===stop)await new Promise(f=>setTimeout(f,1000))}}
+async function hereOff(){
+  if(!HERE.speakers)try{soundNews(await post('/sound',{speakers:true}))}catch{}
+  HERE.on=HERE.going=false;HERE.delay=0;HERE.stop?.abort();HERE.stop=null;HERE.node?.port.postMessage('clear');HERE.ctx?.suspend();HERE.awake?.release?.().catch(()=>{});HERE.awake=null;sound()}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&HERE.on){HERE.ctx?.resume();stayAwake()}});
+
 /* ---------- live updates ---------- */
-const ev=new EventSource('/events'),on=(n,f)=>ev.addEventListener(n,e=>f(JSON.parse(e.data)));
+let ev;const NEWS=[],on=(n,f)=>NEWS.push([n,e=>f(JSON.parse(e.data))]);
+function hear(){ev=new EventSource('/events');for(const [n,f] of NEWS)ev.addEventListener(n,f);ev.onerror=()=>{$('#bsub').textContent=REMOTE?'No connection. Is Nightdeck open on the computer?':'Nightdeck stopped. Start it again from the app menu.'}}
 function web(w){const id=w.service,was=S.web[id];
   if(!w.open){delete S.web[id];if(S.active===id)S.active=Object.keys(S.web)[0]||''}
   else{S.web[id]={...w,at:performance.now()};if(!S.active||w.status==='Playing'&&was?.status!=='Playing')S.active=id}
   if(!!was!==!!w.open&&(S.home||S.svc===id)||was?.status!==w.status&&S.svc==='all'&&!S.home&&A.at===0)show();paint()}
 on('queue',d=>{S.q=d;if(d.note)toast(d.note);if(d.state==='on')S.you=null;if(!S.home&&(S.all?S.tab!=='you':S.svc==='all'))show();paint()});
-on('hello',d=>{if(REMOTE&&S.version&&S.version!==d.version)return location.reload();S.version=d.version;if(d.devices)farNews(d.devices);if(REMOTE)loudness();M.n=0;S.q=d.queue;K.list=d.saved_queues;Object.assign(KA,d.karaoke);karaoke();Object.assign(M,d.mics);mics();asked=null;S.web={};S.active='';know(d);for(const w of d.web)web(w);if(!S.asked){S.asked=true;if(!REMOTE&&!SERVICES.some(s=>ready(s.id)))S.home=true}show();paint()});
-on('web',web);on('mics',micNews);on('devices',farNews);on('miclevel',micLevel);on('karaoke',d=>{const was=KA.ai.doing;Object.assign(KA,d);karaoke();if(d.say)toast(d.say);else if(was&&!d.ai.doing&&!$('#ai').open&&(d.ai.error||d.ai.installed))toast(d.ai.error||'The AI voice removal is ready.')});on('l',l=>{target=l});
+on('hello',d=>{if(REMOTE&&S.version&&S.version!==d.version)return location.reload();S.version=d.version;if(d.devices)farNews(d.devices);if(REMOTE)loudness();M.n=0;S.q=d.queue;K.list=d.saved_queues;Object.assign(KA,d.karaoke);karaoke();Object.assign(M,d.mics);mics();soundNews(d.sound);asked=null;S.web={};S.active='';shown='';know(d);for(const w of d.web)web(w);if(!S.asked){S.asked=true;if(!REMOTE&&!SERVICES.some(s=>ready(s.id)))S.home=true}show();paint()});
+on('web',web);on('mics',micNews);on('devices',farNews);on('sound',soundNews);on('miclevel',micLevel);on('karaoke',d=>{const was=KA.ai.doing;Object.assign(KA,d);karaoke();if(d.say)toast(d.say);else if(was&&!d.ai.doing&&!$('#ai').open&&(d.ai.error||d.ai.installed))toast(d.ai.error||'The AI voice removal is ready.')});on('l',l=>{target=l});
 $('#accounts').onclick=()=>{S.home=!S.home;show()};
-ev.onerror=()=>{$('#bsub').textContent=REMOTE?'No connection. Is Nightdeck open on the computer?':'Nightdeck stopped. Start it again from the app menu.'};
-if(REMOTE)setInterval(()=>{if(ev.readyState===2)fetch('/').then(r=>r.ok&&location.reload()).catch(()=>{})},4000);  // let in again, or not
+hear();
+if(REMOTE)setInterval(()=>{if(ev.readyState===2)fetch('/').then(async r=>{if(r.ok)(await r.text()).includes('data-remote')?hear():location.reload()}).catch(()=>{})},4000);  // let in again, or not
 show();paint();

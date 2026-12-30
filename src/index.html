@@ -15,6 +15,7 @@
   <section id="view" tabindex="-1"></section>
 </main>
 <footer id="bar">
+  <section class="sound" aria-label="Where the sound plays" hidden></section>
   <section id="bmix" class="mixer" aria-label="Microphone mixer" hidden></section>
   <button id="now" title="Open the big player"><span class="cover" id="bart"></span><span class="names"><b id="btitle">Nothing playing</b><span id="bsub">Search for a song to start</span><span id="bfrom"></span></span></button>
   <div class="mid">
@@ -32,6 +33,7 @@
   <div class="ftimes"><span id="fcur">0:00</span><span id="fdur">0:00</span></div>
   <div class="fctl"><button id="fprev"></button><button id="fback" class="skip"></button><button id="fplay"></button><button id="ffwd" class="skip"></button><button id="fnext"></button></div>
   <label class="loud" id="floud" hidden><span>Volume</span><input type="range" min="0" max="100" aria-label="Volume of the computer’s speakers"></label>
+  <section class="sound" aria-label="Where the sound plays" hidden></section>
   <label id="fvoice" hidden><span>Singer</span><input type="range" min="0" max="100" step="5" value="0" aria-label="How much of the singer to keep"><output>Off</output></label>
   <section id="fmix" class="mixer" aria-label="Microphone mixer" hidden></section>
   <button id="fai" class="text" aria-haspopup="dialog" hidden></button>
