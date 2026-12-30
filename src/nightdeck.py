@@ -37,10 +37,11 @@ from gi.repository import Gio, GLib
 HERE = os.path.dirname(os.path.realpath(__file__))
 sys.path.insert(0, HERE)  # our own files; Python was told to look nowhere else
 import mics  # noqa: E402
+import remote  # noqa: E402
 
 MARK = str(os.stat(__file__).st_mtime_ns)  # tells an updated Nightdeck from the one that is still running
 
-VERSION = "1.9.0-test50"
+VERSION = "1.10.0-test51"
 NAME = "nightdeck-one-window"  # its own folders, so the installed Nightdeck and its sign-ins are left alone
 DATA = os.path.join(os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share"), NAME)
 RUNTIME = os.path.join(os.environ.get("XDG_RUNTIME_DIR") or DATA, NAME)
@@ -485,15 +486,19 @@ def patiently(control, script, *values, wait=15, page=None):
 class Hub:
     def __init__(self):
         self.subs, self.lock, self.last_gone = [], threading.Lock(), None
+        self.far = []  # other devices: they don't keep Nightdeck open
 
-    def join(self):
+    def join(self, far=False):
         q = queue.Queue(maxsize=400)
+        q.behind = False
         with self.lock:
-            self.subs.append(q)
+            (self.far if far else self.subs).append(q)
         return q
 
     def leave(self, q):
         with self.lock:
+            if q in self.far:
+                return self.far.remove(q)
             self.subs.remove(q)
             if not self.subs:
                 self.last_gone = time.monotonic()
@@ -501,11 +506,11 @@ class Hub:
     def send(self, kind, data):
         text = f"event: {kind}\ndata: {json.dumps(data)}\n\n".encode()
         with self.lock:
-            for q in self.subs:
+            for q in self.subs + self.far:
                 try:
                     q.put_nowait(text)
                 except queue.Full:
-                    pass
+                    q.behind = True  # it missed something
 
 
 HUB = Hub()
@@ -2433,8 +2438,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             if url.path.startswith("/view/"):
                 return self.view(url.path[6:], urllib.parse.parse_qs(url.query))
             if url.path.startswith("/webart/"):
-                data = WEBPLAYERS.art(url.path[8:])
-                return self.reply(200, data, picture_type(data)) if data else self.reply(404)
+                return self.cover(url.path[8:])
             name = {"/": "index.html"}.get(url.path, url.path[1:])
             if name in ("index.html", "app.js", "app.css", "nightdeck.svg"):
                 with open(os.path.join(HERE, name), "rb") as f:
@@ -2444,6 +2448,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
             pass
         except (RuntimeError, OSError, ValueError) as error:
             self.reply(404, {"error": str(error)[:200]})
+
+    def cover(self, service):
+        data = WEBPLAYERS.art(service)
+        self.reply(200, data, picture_type(data)) if data else self.reply(404)
 
     def view(self, service, how):
         number = lambda name, low, high: min(high, max(low, float(how[name][0])))
@@ -2464,24 +2472,46 @@ class Handler(http.server.BaseHTTPRequestHandler):
         finally:
             pictures.close()
 
+    # what is different for other devices: see remote.py
+    def first(self, news):
+        return {**news, "devices": REMOTE.public()}
+
+    def passes(self, text):
+        return text
+
+    def gone(self):
+        return select.select([self.connection], [], [], 0)[0] and not self.connection.recv(1, socket.MSG_PEEK)
+
+    def special(self, path, data):
+        return False
+
+    def answer(self, path, found):
+        return found
+
     def events(self):
-        q = HUB.join()
+        far = isinstance(self, remote.Guard)
+        q = HUB.join(far)
         try:
             self.send_response(200)
             self.send_header("Content-Type", "text/event-stream")
             self.send_header("Cache-Control", "no-store")
             self.end_headers()
             first = {"web": WEBPLAYERS.all(), "version": VERSION, "queue": DECK.public(), "saved_queues": SAVED.public(), "karaoke": KARAOKE.public(), "mics": MICS.public(), **WEBPLAYERS.accounts()}
-            self.wfile.write(f"event: hello\ndata: {json.dumps(first)}\n\n".encode())
+            self.wfile.write(f"event: hello\ndata: {json.dumps(self.first(first))}\n\n".encode())
             self.wfile.flush()
-            quiet = 0
+            quiet, looked = 0, time.monotonic()
             while True:
+                if far and time.monotonic() - looked > 0.5:
+                    looked = time.monotonic()
+                    if q.behind or self.gone():  # it asks again and gets everything afresh
+                        break
                 try:
-                    self.wfile.write(q.get(timeout=0.2))
-                    quiet = 0
+                    if text := self.passes(q.get(timeout=0.2)):
+                        self.wfile.write(text)
+                        quiet = 0
                 except queue.Empty:
                     # a closed window is noticed at once, not at the next message
-                    if select.select([self.connection], [], [], 0)[0] and not self.connection.recv(1, socket.MSG_PEEK):
+                    if self.gone():
                         break
                     quiet += 1
                     if quiet % 10:
@@ -2515,6 +2545,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
             data = json.loads(body or b"{}")
             if not isinstance(data, dict):
                 return self.reply(400, {"error": "bad request"})
+            if self.special(path, data):
+                return None
+            if path == "/devices":
+                return self.reply(200, REMOTE.do(data))
             if path == "/web/open":
                 return self.reply(200, WEBPLAYERS.open(data["service"], str(data.get("search", ""))[:200], bool(data.get("login"))))
             if path == "/web/do":
@@ -2617,7 +2651,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
                     raise RuntimeError("The sound system did not answer.") from None
             if path == "/mics":
                 try:
-                    return self.reply(200, MICS.do(data))
+                    return self.reply(200, self.answer(path, MICS.do(data)))
                 except subprocess.SubprocessError:
                     raise RuntimeError("The sound system did not answer.") from None
             if path == "/karaoke/ai":
@@ -2628,7 +2662,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self.reply(404)
         except (BrokenPipeError, ConnectionResetError):
             pass
-        except (RuntimeError, OSError, KeyError, ValueError, TypeError) as error:
+        except (RuntimeError, OSError, KeyError, ValueError, TypeError, OverflowError) as error:
             self.reply(400, {"error": str(error)[:400]})
 
 
@@ -2636,7 +2670,7 @@ class Server(http.server.ThreadingHTTPServer):
     daemon_threads = True
 
     def handle_error(self, request, address):
-        if not isinstance(sys.exc_info()[1], (ConnectionError, TimeoutError)):
+        if not isinstance(sys.exc_info()[1], (ConnectionError, TimeoutError, remote.ssl.SSLError)):
             super().handle_error(request, address)
 
 
@@ -2724,7 +2758,7 @@ def tell(message):
 
 
 def main():
-    global WEBPLAYERS, LEVELS, DECK, HISTORY, SETTINGS, SAVED, MICS
+    global WEBPLAYERS, LEVELS, DECK, HISTORY, SETTINGS, SAVED, MICS, REMOTE
     if "--version" in sys.argv:
         return print("Nightdeck", VERSION)
     os.umask(0o077)
@@ -2744,6 +2778,8 @@ def main():
     LEVELS, HISTORY, SAVED, DECK = Levels(), History(), Saved(), Deck()
     app.browser.screen = Screen()
     MICS = mics.Mics(DATA, RUNTIME, HUB, log, app.browser, Control, KARAOKE.ours, lambda: bool(KARAOKE.worker))
+    REMOTE = remote.Remote(DATA, HUB, log, app, Server, Handler)
+    threading.Thread(target=REMOTE.again, daemon=True).start()
     if "applemusic" in WEBPLAYERS.accounts()["ready"]:  # have it loaded before the first song is picked
         threading.Thread(target=WEBPLAYERS.hide, args=("applemusic",), daemon=True).start()  # the others when first opened: each takes memory
     signal.signal(signal.SIGTERM, lambda *a: sys.exit(0))
@@ -2752,6 +2788,7 @@ def main():
     except KeyboardInterrupt:
         pass
     finally:
+        REMOTE.stop()
         LEVELS.want(False)
         KARAOKE.hush()  # what it still has to play would sound on after the window is gone
         WEBPLAYERS.close()

@@ -21,6 +21,8 @@ const SEEK=['applemusic','spotify','ytmusic','soundcloud','amazon'];  // those s
 const store={get(k,d){try{return localStorage.getItem(k)??d}catch{return d}},set(k,v){try{localStorage.setItem(k,v)}catch{}}};
 const S={disk:[],in:[],svc:'applemusic',query:'',web:{},active:'',home:false,all:true,tab:'discover',open:[],past:[],lib:{},covers:{},found:null,busy:false,you:null,q:{items:[],at:-1,state:'idle'}};
 
+const REMOTE=document.documentElement.dataset.remote==='1';  // this page is on another device: it controls the computer
+if(REMOTE)Object.assign(S,{svc:'all',all:false});
 let toastTimer;
 function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.classList.remove('show'),6000)}
 async function post(path,body={}){const r=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});const d=await r.json().catch(()=>({}));if(!r.ok)throw Error(d.error||'That did not work. Try again.');return d}
@@ -86,11 +88,11 @@ function sing(ms){const d=L.d;if(!d?.timed||$('#fwords').hidden)return;let n=d.l
 
 /* ---------- services along the top ---------- */
 let servicesKey='';
-function drawServices(){const act=S.web[S.active]?.status==='Playing'?S.active:'',here=s=>!S.home&&(s.inside?S.all:!S.all&&s.id===S.svc),list=[BY.all,...SERVICES];
+function drawServices(){const act=S.web[S.active]?.status==='Playing'?S.active:'',here=s=>!S.home&&(s.inside?S.all:!S.all&&s.id===S.svc),list=[BY.all,...SERVICES.filter(s=>!REMOTE||s.inside&&ready(s.id))];
   const key=list.map(s=>[ready(s.id),here(s),s.id===act]).join('|');if(key===servicesKey)return;servicesKey=key;const at=document.activeElement?.dataset?.svc;
   $('#services').replaceChildren(...list.map(s=>h('button',{'data-svc':s.id,'aria-pressed':String(here(s)),title:s===BY.all?'One search in all your services':null,class:[(s===BY.all||ready(s.id))&&'ready',s.id===act&&'playing'].filter(Boolean).join(' '),style:{'--c':s.c},onclick:()=>pick(s.id)},h('i'),s.name)));
   if(at)$(`[data-svc=${at}]`)?.focus()}
-function pick(id){if(S.tab==='found'){remember();S.tab='discover';S.open=[]}S.svc=id;S.home=false;S.all=!!BY[id].inside;S.query='';$('#q').value=id==='all'?A.text:'';if(id==='all')A.at=0;show();if(id==='all')$('#q').focus()}
+function pick(id){if(S.tab==='found'){remember();S.tab='discover';S.open=[]}S.svc=id;S.home=false;S.all=!!BY[id].inside;S.query='';$('#q').value=id==='all'?A.text:'';if(id==='all')A.at=0;show();if(id==='all'&&matchMedia('(hover:hover)').matches)$('#q').focus()}
 
 /* ---------- pages ---------- */
 const put=(...e)=>$('#view').replaceChildren(...e.filter(Boolean));
@@ -362,7 +364,7 @@ fs.onpointerdown=e=>{if(!playing()?.seek)return;fs.setPointerCapture(e.pointerId
 // Karaoke, an experiment: Nightdeck turns down what is in the middle of the sound, which is mostly the singer.
 const KA={on:false,voice:0,busy:false,timer:0,delay:0,ai:{}};
 function karaoke(){$('#fkaraoke').setAttribute('aria-pressed',String(KA.on));$('#fkaraoke').disabled=KA.busy;$('#fvoice').hidden=!KA.on;$('#fvoice input').value=KA.voice;$('#fvoice output').textContent=KA.voice?KA.voice+'%':'Off';
-  const a=KA.ai;$('#fai').hidden=!KA.on;$('#fai').textContent=a.doing==='download'?`Downloading… ${a.part}%`:a.doing==='unpack'?'Unpacking…':a.doing?'Testing…':a.use?'AI voice removal: on':a.installed?'AI voice removal: off':'Better voice removal…';if($('#ai').open)drawAi()}
+  const a=KA.ai;$('#fai').hidden=!KA.on||REMOTE;$('#fai').textContent=a.doing==='download'?`Downloading… ${a.part}%`:a.doing==='unpack'?'Unpacking…':a.doing?'Testing…':a.use?'AI voice removal: on':a.installed?'AI voice removal: off':'Better voice removal…';if($('#ai').open)drawAi()}
 const ai=what=>tryIt(async()=>{Object.assign(KA,await post('/karaoke/ai',{do:what}));karaoke()});
 function drawAi(){const a=KA.ai,box=$('#ai'),p=(t,c='')=>h('p',{class:c},t),close=btn('Close',()=>box.close()),was=document.activeElement?.closest?.('#ai')&&document.activeElement.textContent;
   const [say,does]=a.doing?[[p(a.doing==='download'?`Downloading: ${a.part}%. You can close this, it goes on by itself.`:a.doing==='unpack'?'Downloaded. Unpacking it, which takes about half a minute.':'Testing how fast this computer is. This takes a few seconds.'),a.doing==='download'?h('progress',{max:100,value:a.part,'aria-label':'Download'}):h('progress',{'aria-label':'Working'})],[a.doing==='download'&&btn('Stop the download',()=>ai('stop')),close]]
@@ -460,6 +462,29 @@ function beat(){let live=!!asked;
 $('#flights').onclick=()=>{react=!react;store.set('react',react?'1':'0');lights()};
 document.addEventListener('visibilitychange',lights);calm.addEventListener('change',lights);
 
+/* ---------- other devices ---------- */
+let F={on:false,devices:[]};
+const farDo=(what,more={})=>tryIt(async()=>farNews(await post('/devices',{do:what,...more})));
+const farNews=d=>{F=d;if(d.say)toast(d.say);$('#devices').classList.toggle('live',d.on);farBox()};
+function farBox(){const box=$('#far'),p=(t,c='')=>h('p',{class:c},t);if(!box.open)return;const was=box.contains(document.activeElement)&&document.activeElement.textContent;
+  box.replaceChildren(...[h('h2',{id:'fartitle'},'Nightdeck on your other devices'),p('Control the music from the browser of a phone, tablet or another computer. The sound still comes from this computer, and Nightdeck has to stay open here.'),h('br'),
+    h('section',{},h('div',{class:'line'},h('h3',{},F.on?'On':'Off'),btn(F.on?'Turn off':'Turn on',()=>farDo(F.on?'off':'on'),!F.on)),F.error&&p(F.error,'bad'),p('Only devices you let in can use it, and only on your home network. They can’t reach your accounts and sign-ins.','fine')),
+    F.on&&h('section',{},...(F.code?[h('h3',{},'Let in a device'),h('div',{class:'join'},qrPicture(F.picture),h('ol',{},h('li',{},'Connect the device to the same network as this computer.'),h('li',{},'Phone or tablet: point the camera at this code and open the link.'),
+        h('li',{},'Computer: open ',h('span',{class:'address'},F.link),' in a browser and type this code: ',h('div',{class:'code'},F.code)),h('li',{},'The browser warns that the page is not private, because it comes from your own computer. Go on anyway (iPhone and Safari: Show Details; others: Advanced).'))),p('The code lets in one device and lasts 10 minutes.','fine')]
+      :[h('div',{class:'line'},h('h3',{},'Let in a device'),btn('Show a code',()=>farDo('code'),true))])),
+    F.devices.length>0&&h('section',{},h('h3',{},'Devices that may control Nightdeck'),...F.devices.map(d=>h('div',{class:'line'},h('h3',{},d.name),d.here&&h('span',{class:'fine'},'connected'),btn('Remove',()=>farDo('remove',{id:d.id}),false,{'aria-label':'Remove '+d.name})))),
+    F.on&&h('section',{},h('details',{},h('summary',{},'Is it really this computer?'),h('p',{class:'fine'},'The certificate the device shows should have this SHA-256 fingerprint: ',F.mark))),
+    h('div',{class:'does line'},btn('Close',()=>box.close()))].filter(Boolean));
+  if(was)([...box.querySelectorAll('button')].find(b=>b.textContent===was)||box.querySelector('button')).focus({focusVisible:false})}
+$('#devices').onclick=()=>{$('#far').showModal();farBox()};
+// On such a device: the volume of the computer's speakers, and a way to leave.
+let loudTimer,loudHeld=0;
+const loudShow=v=>{for(const i of document.querySelectorAll('.loud input'))i.value=v};
+const loudness=()=>{if(document.hidden||performance.now()-loudHeld<3000)return;post('/volume').then(d=>{loudShow(d.volume);for(const x of document.querySelectorAll('.loud'))x.hidden=false}).catch(()=>{})};
+if(REMOTE){$('#fmics').hidden=$('#accounts').hidden=true;const b=$('#devices');b.textContent='Leave';b.title='Take this device off Nightdeck';b.removeAttribute('aria-haspopup');b.onclick=()=>{if(confirm('Leave Nightdeck on this device? You need a new code from the computer to come back.'))post('/leave').then(()=>location.reload()).catch(e=>toast(e.message))};
+  for(const i of document.querySelectorAll('.loud input'))i.oninput=()=>{loudHeld=performance.now();loudShow(i.value);clearTimeout(loudTimer);loudTimer=setTimeout(()=>tryIt(()=>post('/volume',{value:+i.value})),80)};
+  setInterval(loudness,5000);document.addEventListener('visibilitychange',loudness)}
+
 /* ---------- live updates ---------- */
 const ev=new EventSource('/events'),on=(n,f)=>ev.addEventListener(n,e=>f(JSON.parse(e.data)));
 function web(w){const id=w.service,was=S.web[id];
@@ -467,8 +492,9 @@ function web(w){const id=w.service,was=S.web[id];
   else{S.web[id]={...w,at:performance.now()};if(!S.active||w.status==='Playing'&&was?.status!=='Playing')S.active=id}
   if(!!was!==!!w.open&&(S.home||S.svc===id)||was?.status!==w.status&&S.svc==='all'&&!S.home&&A.at===0)show();paint()}
 on('queue',d=>{S.q=d;if(d.note)toast(d.note);if(d.state==='on')S.you=null;if(!S.home&&(S.all?S.tab!=='you':S.svc==='all'))show();paint()});
-on('hello',d=>{S.q=d.queue;K.list=d.saved_queues;Object.assign(KA,d.karaoke);karaoke();Object.assign(M,d.mics);mics();asked=null;S.web={};S.active='';know(d);for(const w of d.web)web(w);if(!S.asked){S.asked=true;if(!SERVICES.some(s=>ready(s.id)))S.home=true}show();paint()});
-on('web',web);on('mics',micNews);on('miclevel',micLevel);on('karaoke',d=>{const was=KA.ai.doing;Object.assign(KA,d);karaoke();if(d.say)toast(d.say);else if(was&&!d.ai.doing&&!$('#ai').open&&(d.ai.error||d.ai.installed))toast(d.ai.error||'The AI voice removal is ready.')});on('l',l=>{target=l});
+on('hello',d=>{if(REMOTE&&S.version&&S.version!==d.version)return location.reload();S.version=d.version;if(d.devices)farNews(d.devices);if(REMOTE)loudness();M.n=0;S.q=d.queue;K.list=d.saved_queues;Object.assign(KA,d.karaoke);karaoke();Object.assign(M,d.mics);mics();asked=null;S.web={};S.active='';know(d);for(const w of d.web)web(w);if(!S.asked){S.asked=true;if(!REMOTE&&!SERVICES.some(s=>ready(s.id)))S.home=true}show();paint()});
+on('web',web);on('mics',micNews);on('devices',farNews);on('miclevel',micLevel);on('karaoke',d=>{const was=KA.ai.doing;Object.assign(KA,d);karaoke();if(d.say)toast(d.say);else if(was&&!d.ai.doing&&!$('#ai').open&&(d.ai.error||d.ai.installed))toast(d.ai.error||'The AI voice removal is ready.')});on('l',l=>{target=l});
 $('#accounts').onclick=()=>{S.home=!S.home;show()};
-ev.onerror=()=>{$('#bsub').textContent='Nightdeck stopped. Start it again from the app menu.'};
+ev.onerror=()=>{$('#bsub').textContent=REMOTE?'No connection. Is Nightdeck open on the computer?':'Nightdeck stopped. Start it again from the app menu.'};
+if(REMOTE)setInterval(()=>{if(ev.readyState===2)fetch('/').then(r=>r.ok&&location.reload()).catch(()=>{})},4000);  // let in again, or not
 show();paint();

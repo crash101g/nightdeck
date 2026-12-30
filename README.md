@@ -6,7 +6,13 @@
 SoundCloud and Amazon Music at once, drag songs from any of them into one queue, and press play. The same search finds
 SiriusXM channels too. Free and open source, for Linux.
 
-**New: take the mic.**
+**New: run the night from your phone.** Open Nightdeck in the browser of a phone, a tablet or another computer at home. Search, queue
+songs, follow the lyrics and switch on karaoke from the sofa, while the music plays on your PC. Nothing to install on them.
+[How it works](DEVICES.md)
+
+<img src="docs/devices.webp" alt="Nightdeck on two phones: a search with buttons for each service, and the big player with scrolling lyrics and karaoke">
+
+**And take the mic.**
 - **Your phone is the microphone.** Scan a QR code and sing, with nothing to install. Add a friend's phone for a duet. Works with
   iPhone 15 Pro Max and 16 Pro Max; Android and USB microphones are built in and waiting for their first real tests.
 - **Scrolling lyrics** for songs from any service, and an **experimental karaoke** mode that turns the singer down.
@@ -62,6 +68,12 @@ SiriusXM channels too. Free and open source, for Linux.
 
 *The songs, artists and lyrics in these pictures are made up.*
 
+**Hand it around**
+- **Control from other devices, an early test.** Press **Devices**, then **Turn on**, and scan the code with a phone or type it on
+  another computer. Everyone shares one player and one queue. It is off until you turn it on, works only on your home network, and
+  lets in only the devices you give a code. Confirmed on an iPhone 15 Pro Max with Chrome; Android, Mac and Windows still need
+  their first real tests. [What works and how it is protected](DEVICES.md)
+
 ## Where things stand
 
 | Service | In Nightdeck's window | In the All search | Playback |
@@ -76,6 +88,7 @@ SiriusXM channels too. Free and open source, for Linux.
 **What it can't do**
 - It doesn't give you music you don't already have access to. You need your own account or subscription for each service.
 - It doesn't remove ads or get around a plan's limits.
+- Other devices control Nightdeck, but the sound always comes from the computer it runs on.
 - There is a short silence when the next song is on another service.
 
 ## Karaoke in detail
@@ -92,9 +105,9 @@ Karaoke needs PipeWire. How well it works differs from song to song.
 
 ## Where this is going
 
-**All you'll need is a web browser.** The plan is to turn Nightdeck into a web service that runs on your own computer at home,
-so a laptop, tablet or phone can open it with nothing to install. After that, a native macOS
-version is planned, and possibly one for Windows. There are no dates yet; the [roadmap](ROADMAP.md) has the details.
+**All you need is a web browser.** The first step is in: phones, tablets and other computers at home can control Nightdeck. Next could
+come the services' own pages on those devices, and starting Nightdeck without a window. After that, a native macOS version is
+planned, and possibly one for Windows. There are no dates yet; the [roadmap](ROADMAP.md) has the details.
 
 ## Try it
 
@@ -121,8 +134,8 @@ may show the browser's icon instead.
 - Sign-ins are kept by the browser, in a separate folder for each service that only your user account can open. They are
   not in an encrypted folder yet; that is on the [roadmap](ROADMAP.md). **Sign out** deletes them.
 - Nightdeck answers only on this computer (127.0.0.1), on a random port, and only to a page opened with a one-time link.
-  The one exception is the microphone page for phones, which opens on your home network only after you press **Add a phone**.
-  [Its security](MICROPHONES.md#security)
+  There are two exceptions, both off until you turn them on, and only for your home network: the microphone page for phones
+  ([its security](MICROPHONES.md#security)) and control from other devices ([its security](DEVICES.md#security)).
 - There is no Nightdeck account, no analytics and no server of ours.
 - What does go out: a search in **All** is sent to every service you set up, except SiriusXM: its public channel guide is
   downloaded and searched on your computer. For songs without a large cover, the title and

@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Connect to Nightdeck</title><link rel="icon" href="/nightdeck.svg">
+<style>
+:root{color-scheme:dark}*{box-sizing:border-box}
+body{margin:0;min-height:100dvh;display:grid;place-content:center;justify-items:center;gap:18px;padding:max(24px,env(safe-area-inset-top)) 22px max(24px,env(safe-area-inset-bottom));
+ font:17px/1.5 system-ui,sans-serif;color:#f3edfa;text-align:center;background:radial-gradient(90% 50% at 10% 0,#4b1f78,transparent),radial-gradient(90% 50% at 100% 100%,#7c3a1c,transparent),#0c0714}
+h1{font-size:26px;margin:0}p{margin:0;max-width:36ch;color:#cfc3dc}
+form{display:grid;gap:14px;width:min(320px,86vw)}label{display:grid;gap:6px;text-align:left;font-weight:600}[hidden]{display:none!important}
+input{width:100%;min-height:52px;padding:0 18px;border-radius:16px;border:1px solid #ffffff40;background:#0006;color:#fff;font:inherit}#code{text-transform:uppercase;letter-spacing:.12em;font-size:21px}
+button{min-height:52px;border:0;border-radius:26px;background:#fff;color:#120a1c;font:700 17px system-ui,sans-serif;cursor:pointer}button:disabled{opacity:.5}
+:focus-visible{outline:3px solid #ffc76b;outline-offset:3px}#bad{color:#ffb4a8}
+</style></head>
+<body>
+<h1>Connect to Nightdeck</h1>
+<p>Control the music on your computer from here. The sound comes from the computer’s speakers.</p>
+<form id="form"><label id="codebox">Code from the computer<input id="code" maxlength="12" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCD-EFGH"></label>
+<label>Name of this device<input id="name" maxlength="30" autocomplete="off"></label><button id="go">Connect</button></form>
+<p id="bad" role="alert"></p>
+<script src="/remote.js"></script>
+</body></html>

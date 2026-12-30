@@ -7,6 +7,7 @@
   <h1>Nightdeck</h1>
   <nav id="services" aria-label="Music services"></nav>
   <form id="find" role="search"><input id="q" type="search" placeholder="Search Apple Music" aria-label="Search Apple Music" autocomplete="off"></form>
+  <button id="devices" class="text" aria-haspopup="dialog" title="Control Nightdeck from a phone or another computer">Devices</button>
   <button id="accounts" class="text">Accounts</button>
 </header>
 <main>
@@ -20,7 +21,7 @@
     <div class="btns"><button id="bprev"></button><button id="bplay" class="pp"></button><button id="bnext"></button></div>
     <div class="line"><span id="bcur">0:00</span><input type="range" id="bseek" min="0" max="1000" value="0" aria-label="Position in song"><span id="bdur">0:00</span></div>
   </div>
-  <div class="end"><button id="big" class="text">Big player</button></div>
+  <div class="end"><label class="loud" hidden><span>Volume</span><input type="range" min="0" max="100" aria-label="Volume of the computer’s speakers"></label><button id="big" class="text">Big player</button></div>
 </footer>
 <div id="full" class="hidden" role="dialog" aria-modal="true" aria-label="Now playing">
   <div class="fhead"><button id="fclose"></button><span id="fwhere"></span><button id="flights" class="text"></button><span class="extras"><button id="flyrics" class="text" aria-pressed="false" aria-controls="fwords" title="Looks up the title and artist in LRCLIB, a free public lyrics library">Lyrics</button><button id="fkaraoke" class="text" aria-pressed="false" title="Turns the singer down while the music plays, and shows the lyrics">Karaoke</button><button id="fmics" class="text" aria-haspopup="dialog" title="Sing along with a phone or a USB microphone">Mic</button></span></div>
@@ -30,10 +31,12 @@
   <div class="fseek" id="fseek" role="slider" tabindex="0" aria-label="Position in song" aria-valuemin="0"><div class="track"><div class="fill" id="ffill"></div><div class="knob" id="fknob"></div></div></div>
   <div class="ftimes"><span id="fcur">0:00</span><span id="fdur">0:00</span></div>
   <div class="fctl"><button id="fprev"></button><button id="fback" class="skip"></button><button id="fplay"></button><button id="ffwd" class="skip"></button><button id="fnext"></button></div>
+  <label class="loud" id="floud" hidden><span>Volume</span><input type="range" min="0" max="100" aria-label="Volume of the computer’s speakers"></label>
   <label id="fvoice" hidden><span>Singer</span><input type="range" min="0" max="100" step="5" value="0" aria-label="How much of the singer to keep"><output>Off</output></label>
   <section id="fmix" class="mixer" aria-label="Microphone mixer" hidden></section>
   <button id="fai" class="text" aria-haspopup="dialog" hidden></button>
 </div>
+<dialog id="far" aria-labelledby="fartitle"></dialog>
 <dialog id="mics" aria-labelledby="micstitle"></dialog>
 <dialog id="ai" aria-labelledby="aititle"></dialog>
 <div id="toast" role="status"></div>
