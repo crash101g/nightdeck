@@ -29,6 +29,12 @@ because some need its copy protection.
 The lights float quietly now. Glowing with the bass, middle and treble already works in the code but is switched off. It could
 come back as a calmer option.
 
-## Maybe later: native macOS support
-Nightdeck is Linux only today: it uses Linux's media controls, sound system and a hidden screen for the services. A Mac version
-needs its own replacement for each. The web service comes first, and Macs can use that from a browser.
+## Later: macOS, and possibly Windows
+Nightdeck is Linux only today. The web service comes first, and Macs and Windows PCs can use that from a browser. A native version
+could follow, for macOS first and possibly for Windows. The music player would come first, then karaoke and microphones.
+- **Can mostly be kept:** the look, search, queue, lyrics, the AI voice removal itself and the page for phones.
+- **Needs new code for each system:** the sound routing behind karaoke, microphones and DJ mode (PipeWire is Linux only), the media
+  controls, and a replacement for the hidden screen the services play on.
+- **To find out first:** whether all six services play that way on each system. On macOS, capturing and muting one app's sound
+  should be possible from version 14.2. On Windows, taking out the original sound may need an extra audio driver.
+- **Also needed:** a Mac and a Windows PC to test on, installers, and signing, so that people don't get security warnings.

@@ -93,8 +93,8 @@ Karaoke needs PipeWire. How well it works differs from song to song.
 ## Where this is going
 
 **All you'll need is a web browser.** The plan is to turn Nightdeck into a web service that runs on your own computer at home,
-so a laptop, tablet or phone can open it with nothing to install. Native macOS support may come later. There are no dates yet;
-the [roadmap](ROADMAP.md) has the details.
+so a laptop, tablet or phone can open it with nothing to install. After that, a native macOS
+version is planned, and possibly one for Windows. There are no dates yet; the [roadmap](ROADMAP.md) has the details.
 
 ## Try it
 
